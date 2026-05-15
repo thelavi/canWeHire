@@ -13,14 +13,10 @@ type ChatMessage = {
   content: string;
 };
 
-const sampleJobDescription = `Senior Frontend Engineer
-
-We are hiring a product-focused frontend engineer to build recruiter workflows, AI-assisted candidate scoring, and analytics dashboards. The role needs React, Next.js, TypeScript, strong UI architecture, accessibility, performance tuning, API collaboration, and comfort shipping AI features that use embeddings or semantic search.`;
-
 const starterResume = resumeTextForMatching;
 
 export function RecruiterDashboard() {
-  const [jobDescription, setJobDescription] = useState(sampleJobDescription);
+  const [jobDescription, setJobDescription] = useState("");
   const [resumeText, setResumeText] = useState(starterResume);
   const [result, setResult] = useState<MatchResult | null>(null);
   const [error, setError] = useState("");
@@ -154,7 +150,7 @@ function JobDescriptionPanel({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="min-h-[330px] w-full resize-y rounded-md border border-[#cfd7e3] bg-[#fbfcfe] p-4 text-sm leading-6 outline-none transition focus:border-[#176b5d] focus:ring-2 focus:ring-[#b8ddd6]"
-        placeholder="Paste a full job description..."
+        placeholder={`Paste a job description here. Example:\n\nSenior Frontend Engineer\nWe are hiring a frontend engineer to build recruiter workflows and AI-assisted scoring. Requires React, Next.js, TypeScript, accessibility, performance tuning, and experience shipping AI features (embeddings / semantic search).`}
       />
     </section>
   );
