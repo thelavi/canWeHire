@@ -1,6 +1,12 @@
 import Groq from "groq-sdk";
 import { resumeChunks } from "@/data/resume-chunks";
+import { getConfig } from "@/lib/config-store";
 import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
+
+async function getGroqApiKey(): Promise<string | null> {
+  const fromDb = (await getConfig("grok_api_key")) ?? (await getConfig("groq_api_key"));
+  return fromDb ?? process.env.GROQ_API_KEY ?? null;
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -95,11 +101,14 @@ export async function POST(request: Request) {
 
     const jobDescription = (body.jobDescription ?? "").slice(0, MAX_JD_CHARS);
 
-    const apiKey = process.env.GROQ_API_KEY;
+    const apiKey = await getGroqApiKey();
 
     if (!apiKey) {
       return new Response(
-        JSON.stringify({ error: "GROQ_API_KEY is not set. Add it to your .env.local file." }),
+        JSON.stringify({
+          error:
+            "Groq API key not configured. Add `grok_api_key` via /admin/settings (or set GROQ_API_KEY env).",
+        }),
         { status: 500, headers: { "Content-Type": "application/json" } },
       );
     }
