@@ -16,7 +16,11 @@ import { getConfig } from "@/lib/config-store";
 
 const MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2";
 const LOCAL_MODEL_NAME = "Xenova/all-MiniLM-L6-v2";
-const HF_ENDPOINT = `https://api-inference.huggingface.co/pipeline/feature-extraction/${MODEL_NAME}`;
+// HF deprecated /pipeline/feature-extraction/<model>. Use the model-level
+// endpoint which auto-routes feature-extraction for sentence-transformers.
+const HF_ENDPOINT = `https://api-inference.huggingface.co/models/${MODEL_NAME}`;
+// Fallback: Inference Providers router (newer HF infra).
+const HF_ROUTER_ENDPOINT = `https://router.huggingface.co/hf-inference/models/${MODEL_NAME}/pipeline/feature-extraction`;
 const EMBEDDING_DIMS = 384;
 
 type FeatureExtractionPipeline = (
@@ -93,8 +97,8 @@ function flattenHfPayload(payload: unknown): number[] {
   throw new Error("Unexpected HF embedding payload shape");
 }
 
-async function embedViaHuggingFace(text: string, apiKey: string): Promise<number[]> {
-  const res = await fetch(HF_ENDPOINT, {
+async function callHfEndpoint(endpoint: string, text: string, apiKey: string) {
+  return fetch(endpoint, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -105,15 +109,23 @@ async function embedViaHuggingFace(text: string, apiKey: string): Promise<number
       options: { wait_for_model: true },
     }),
   });
+}
+
+async function embedViaHuggingFace(text: string, apiKey: string): Promise<number[]> {
+  // Try the legacy endpoint first; if HF returns 404 or HTML, try the new router.
+  let res = await callHfEndpoint(HF_ENDPOINT, text, apiKey);
+  if (!res.ok && (res.status === 404 || res.status === 503)) {
+    res = await callHfEndpoint(HF_ROUTER_ENDPOINT, text, apiKey);
+  }
   if (!res.ok) {
-    throw new Error(`HF inference failed: ${res.status} ${await res.text()}`);
+    const body = (await res.text()).slice(0, 300);
+    throw new Error(`HF inference failed: ${res.status} ${body}`);
   }
   const json = (await res.json()) as unknown;
   const vec = flattenHfPayload(json);
   if (vec.length !== EMBEDDING_DIMS) {
     throw new Error(`HF returned ${vec.length}-dim vector, expected ${EMBEDDING_DIMS}`);
   }
-  // sentence-transformers normalize="true" not always honoured via raw inference.
   // Cosine similarity in pgvector expects unit-length, so L2-normalize.
   return normalizeL2(vec);
 }
