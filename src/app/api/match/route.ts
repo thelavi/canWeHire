@@ -11,18 +11,45 @@ import {
   matchesToSections,
   searchResumeChunks,
 } from "@/lib/supabase-vector-store";
+import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_JD_CHARS = 8000;
+const MAX_RESUME_CHARS = 20000;
+const MATCH_RATE_LIMIT = { limit: 30, windowMs: 5 * 60 * 1000 };
+
 export async function POST(request: Request) {
   try {
+    const clientKey = getClientKey(request);
+    const rate = checkRateLimit(`match:${clientKey}`, MATCH_RATE_LIMIT);
+
+    if (!rate.allowed) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
+      return NextResponse.json(
+        { error: "Rate limit exceeded. Slow down and try again shortly." },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(retryAfterSeconds),
+            "X-RateLimit-Limit": String(MATCH_RATE_LIMIT.limit),
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": String(Math.ceil(rate.resetAt / 1000)),
+          },
+        },
+      );
+    }
+
     const body = (await request.json()) as {
       jobDescription?: string;
       resumeText?: string;
     };
 
-    const jobDescription = body.jobDescription?.trim() ?? "";
+    const jobDescription = (body.jobDescription?.trim() ?? "").slice(0, MAX_JD_CHARS);
+    const resumeText = body.resumeText
+      ? body.resumeText.slice(0, MAX_RESUME_CHARS)
+      : undefined;
 
     if (jobDescription.length < 80) {
       return NextResponse.json(
@@ -33,7 +60,7 @@ export async function POST(request: Request) {
 
     const jobEmbedding = await createLocalEmbedding(jobDescription);
 
-    if (!body.resumeText && isSupabaseVectorStoreConfigured()) {
+    if (!resumeText && isSupabaseVectorStoreConfigured()) {
       const matches = await searchResumeChunks(jobEmbedding);
 
       if (matches?.length) {
@@ -43,7 +70,7 @@ export async function POST(request: Request) {
       }
     }
 
-    const resumeSections = parseResumeSections(body.resumeText ?? resumeTextForMatching);
+    const resumeSections = parseResumeSections(resumeText ?? resumeTextForMatching);
     const sectionEmbeddings = await createLocalEmbeddings(
       resumeSections.map((section) => section.text),
     );

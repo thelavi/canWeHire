@@ -1,8 +1,14 @@
 import Groq from "groq-sdk";
 import { resumeChunks } from "@/data/resume-chunks";
+import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_MESSAGE_CHARS = 1500;
+const MAX_HISTORY_MESSAGES = 24;
+const MAX_JD_CHARS = 8000;
+const CHAT_RATE_LIMIT = { limit: 20, windowMs: 5 * 60 * 1000 };
 
 const RESUME_CONTEXT = resumeChunks
   .map((chunk) => `### ${chunk.title}\n${chunk.content}\nTags: ${chunk.tags.join(", ")}`)
@@ -36,11 +42,58 @@ ${RESUME_CONTEXT}${jdSection}${matchSection}
 
 export async function POST(request: Request) {
   try {
+    const clientKey = getClientKey(request);
+    const rate = checkRateLimit(`chat:${clientKey}`, CHAT_RATE_LIMIT);
+
+    if (!rate.allowed) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((rate.resetAt - Date.now()) / 1000));
+      return new Response(
+        JSON.stringify({ error: "Rate limit exceeded. Slow down and try again shortly." }),
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/json",
+            "Retry-After": String(retryAfterSeconds),
+            "X-RateLimit-Limit": String(CHAT_RATE_LIMIT.limit),
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset": String(Math.ceil(rate.resetAt / 1000)),
+          },
+        },
+      );
+    }
+
     const body = (await request.json()) as {
-      messages: Array<{ role: "user" | "assistant"; content: string }>;
+      messages?: Array<{ role: "user" | "assistant"; content: string }>;
       jobDescription?: string;
       matchResult?: Record<string, unknown>;
     };
+
+    const messages = Array.isArray(body.messages) ? body.messages : [];
+
+    if (messages.length === 0) {
+      return new Response(JSON.stringify({ error: "messages is required and must be non-empty." }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    if (messages.length > MAX_HISTORY_MESSAGES) {
+      return new Response(
+        JSON.stringify({ error: `Chat history too long. Max ${MAX_HISTORY_MESSAGES} messages.` }),
+        { status: 400, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
+    const sanitizedMessages = messages.map((message) => {
+      const role = message.role === "assistant" ? "assistant" : "user";
+      const content = typeof message.content === "string" ? message.content : "";
+      if (content.length > MAX_MESSAGE_CHARS) {
+        throw new Error(`Message too long. Max ${MAX_MESSAGE_CHARS} characters per message.`);
+      }
+      return { role, content } as const;
+    });
+
+    const jobDescription = (body.jobDescription ?? "").slice(0, MAX_JD_CHARS);
 
     const apiKey = process.env.GROQ_API_KEY;
 
@@ -58,8 +111,8 @@ export async function POST(request: Request) {
       stream: true,
       max_tokens: 512,
       messages: [
-        { role: "system", content: buildSystemPrompt(body.jobDescription, body.matchResult) },
-        ...body.messages,
+        { role: "system", content: buildSystemPrompt(jobDescription, body.matchResult) },
+        ...sanitizedMessages,
       ],
     });
 
@@ -82,6 +135,9 @@ export async function POST(request: Request) {
         "Content-Type": "text/plain; charset=utf-8",
         "Transfer-Encoding": "chunked",
         "X-Content-Type-Options": "nosniff",
+        "X-RateLimit-Limit": String(CHAT_RATE_LIMIT.limit),
+        "X-RateLimit-Remaining": String(rate.remaining),
+        "X-RateLimit-Reset": String(Math.ceil(rate.resetAt / 1000)),
       },
     });
   } catch (error) {

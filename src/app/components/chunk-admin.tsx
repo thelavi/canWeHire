@@ -141,6 +141,31 @@ export function ChunkAdmin() {
     }
   }
 
+  async function uploadPdf(input: {
+    file: File;
+    kind: "resume" | "linkedin";
+    idPrefix: string;
+    extraTags: string;
+    replace: boolean;
+  }) {
+    const form = new FormData();
+    form.set("file", input.file);
+    form.set("kind", input.kind);
+    form.set("idPrefix", input.idPrefix);
+    form.set("tags", input.extraTags);
+    form.set("replace", String(input.replace));
+    form.set("source", input.file.name);
+
+    const response = await fetch("/api/chunks/upload", {
+      method: "POST",
+      body: form,
+    });
+
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error ?? "Upload failed.");
+    return result as { indexed: number; idPrefix: string; chunks: Array<{ id: string; title: string }> };
+  }
+
   async function reseedFromFile() {
     if (
       !window.confirm(
@@ -190,6 +215,8 @@ export function ChunkAdmin() {
 
       <div className="mx-auto grid max-w-6xl gap-5 px-5 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.95fr)]">
         <section className="grid content-start gap-4">
+          <PdfUploadPanel onUpload={uploadPdf} onUploaded={loadChunks} />
+
           <div className="flex items-center justify-between gap-3 rounded-lg border border-[#dfe4ec] bg-white p-4 shadow-sm">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#64748b]">
@@ -374,4 +401,214 @@ export function ChunkAdmin() {
       </div>
     </main>
   );
+}
+
+type UploadResult = {
+  indexed: number;
+  idPrefix: string;
+  chunks: Array<{ id: string; title: string }>;
+};
+
+type UploadInput = {
+  file: File;
+  kind: "resume" | "linkedin";
+  idPrefix: string;
+  extraTags: string;
+  replace: boolean;
+};
+
+function PdfUploadPanel({
+  onUpload,
+  onUploaded,
+}: {
+  onUpload: (input: UploadInput) => Promise<UploadResult>;
+  onUploaded: () => void | Promise<void>;
+}) {
+  const [activeTab, setActiveTab] = useState<"resume" | "linkedin">("resume");
+  const [file, setFile] = useState<File | null>(null);
+  const [extraTags, setExtraTags] = useState("");
+  const [isUploading, setIsUploading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [lastResult, setLastResult] = useState<UploadResult | null>(null);
+
+  const lockedPrefix = activeTab === "resume" ? "resume-pdf" : "linkedin-pdf";
+
+  function switchTab(next: "resume" | "linkedin") {
+    setActiveTab(next);
+    setFile(null);
+    setExtraTags("");
+    setStatusMessage("");
+    setErrorMessage("");
+    setLastResult(null);
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!file) {
+      setErrorMessage("Pick a PDF first.");
+      return;
+    }
+    setIsUploading(true);
+    setStatusMessage("");
+    setErrorMessage("");
+    setLastResult(null);
+
+    try {
+      const result = await onUpload({
+        file,
+        kind: activeTab,
+        idPrefix: lockedPrefix,
+        extraTags,
+        replace: true,
+      });
+      setLastResult(result);
+      setStatusMessage(
+        `Indexed ${result.indexed} chunk${result.indexed === 1 ? "" : "s"} under id prefix "${result.idPrefix}". Prior chunks with this prefix replaced.`,
+      );
+      setFile(null);
+      await onUploaded();
+    } catch (caughtError) {
+      setErrorMessage(
+        caughtError instanceof Error ? caughtError.message : "Upload failed.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  const helperText =
+    activeTab === "resume"
+      ? "Parses your resume PDF, splits it into ~900-char chunks, embeds each via Xenova/all-MiniLM-L6-v2, and upserts to Supabase pgvector."
+      : "Parses your LinkedIn profile PDF export (Profile → More → Save to PDF). Same chunking + embedding pipeline.";
+
+  return (
+    <section className="rounded-lg border border-[#dfe4ec] bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#64748b]">
+            PDF import
+          </p>
+          <h2 className="text-sm font-semibold text-[#111827]">
+            Upload resume or LinkedIn PDF
+          </h2>
+        </div>
+        <div className="flex rounded-md border border-[#d8dee8] bg-[#f8fafc] p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => switchTab("resume")}
+            className={`rounded-sm px-3 py-1.5 transition ${
+              activeTab === "resume"
+                ? "bg-white text-[#111827] shadow-sm"
+                : "text-[#64748b] hover:text-[#111827]"
+            }`}
+          >
+            Resume
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab("linkedin")}
+            className={`rounded-sm px-3 py-1.5 transition ${
+              activeTab === "linkedin"
+                ? "bg-white text-[#111827] shadow-sm"
+                : "text-[#64748b] hover:text-[#111827]"
+            }`}
+          >
+            LinkedIn
+          </button>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="mt-4 grid gap-3">
+        <label className="grid gap-1 text-xs">
+          <span className="font-semibold uppercase tracking-[0.1em] text-[#64748b]">
+            PDF file (max 8 MB)
+          </span>
+          <input
+            type="file"
+            accept="application/pdf,.pdf"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            className="cursor-pointer rounded-md border border-dashed border-[#cfd7e3] bg-[#fbfcfe] px-3 py-3 text-sm file:mr-3 file:rounded-md file:border file:border-[#cfd7e3] file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#475569]"
+          />
+          {file ? (
+            <span className="text-[11px] text-[#475569]">
+              Selected: <strong>{file.name}</strong> ({formatBytesClient(file.size)})
+            </span>
+          ) : null}
+        </label>
+
+        <label className="grid gap-1 text-xs">
+          <span className="font-semibold uppercase tracking-[0.1em] text-[#64748b]">
+            Extra tags (comma separated)
+          </span>
+          <input
+            value={extraTags}
+            onChange={(event) => setExtraTags(event.target.value)}
+            placeholder="frontend, react"
+            className="rounded-md border border-[#cfd7e3] bg-[#fbfcfe] px-3 py-2 text-sm outline-none transition focus:border-[#176b5d] focus:ring-2 focus:ring-[#b8ddd6]"
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-[#e1e7f0] bg-[#fbfcfe] px-3 py-2 text-[11px] text-[#475569]">
+          <span className="font-semibold uppercase tracking-[0.1em] text-[#64748b]">
+            ID prefix
+          </span>
+          <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[#176b5d]">
+            {lockedPrefix}
+          </code>
+          <span>
+            · Re-uploading replaces all existing <code className="font-mono">{lockedPrefix}-*</code>
+            {" "}chunks. No duplicates.
+          </span>
+        </div>
+
+        <button
+          type="submit"
+          disabled={isUploading || !file}
+          className="h-10 rounded-md bg-[#176b5d] text-sm font-semibold text-white transition hover:bg-[#115449] disabled:cursor-not-allowed disabled:bg-[#94a3b8]"
+        >
+          {isUploading
+            ? "Parsing PDF & embedding…"
+            : activeTab === "resume"
+              ? "Import resume PDF"
+              : "Import LinkedIn PDF"}
+        </button>
+
+        {statusMessage ? (
+          <p className="rounded-md border border-[#b9dfd7] bg-[#eefaf6] p-3 text-xs leading-5 text-[#176b5d]">
+            {statusMessage}
+          </p>
+        ) : null}
+
+        {errorMessage ? (
+          <p className="rounded-md border border-[#fecaca] bg-[#fff7f7] p-3 text-xs leading-5 text-[#991b1b]">
+            {errorMessage}
+          </p>
+        ) : null}
+
+        <p className="text-[11px] leading-4 text-[#94a3b8]">{helperText}</p>
+
+        {lastResult && lastResult.chunks.length > 0 ? (
+          <details className="rounded-md border border-[#e1e7f0] bg-[#fbfcfe] p-3 text-xs text-[#475569]">
+            <summary className="cursor-pointer font-semibold text-[#111827]">
+              Indexed chunk ids ({lastResult.chunks.length})
+            </summary>
+            <ul className="mt-2 grid gap-1">
+              {lastResult.chunks.map((chunk) => (
+                <li key={chunk.id} className="font-mono">
+                  {chunk.id} <span className="text-[#94a3b8]">— {chunk.title}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </form>
+    </section>
+  );
+}
+
+function formatBytesClient(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
