@@ -202,13 +202,14 @@ export function DemoTrackerClient({
         </button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {APPLICATION_STATUSES.map((status) => (
+      <div className="-mx-5 overflow-x-auto px-5 sm:-mx-8 sm:px-8">
+        <div className="flex min-w-max gap-3 pb-2">
+          {APPLICATION_STATUSES.map((status) => (
           <div
             key={status}
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => handleDropOnColumn(status)}
-            className={`grid gap-2 rounded-md border ${STATUS_COLORS[status]} p-2 min-h-[200px]`}
+            className={`grid w-[260px] shrink-0 content-start gap-2 self-start rounded-md border ${STATUS_COLORS[status]} p-2 min-h-[200px]`}
           >
             <header className="flex items-center justify-between px-1">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
@@ -300,7 +301,8 @@ export function DemoTrackerClient({
               ) : null}
             </ul>
           </div>
-        ))}
+          ))}
+        </div>
       </div>
 
       {draft ? (

@@ -15,13 +15,16 @@ function getClient(): SupabaseClient {
   return supabase;
 }
 
+// Display order on the Kanban (left → right).
+// Funnel first, terminal negative outcomes in the middle, offer as the
+// celebration column at the end.
 export const APPLICATION_STATUSES = [
   "applied",
   "screening",
   "interview",
-  "offer",
   "rejected",
   "ghosted",
+  "offer",
 ] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
