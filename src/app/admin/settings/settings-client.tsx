@@ -21,10 +21,11 @@ type Suggested = {
 };
 
 const SUGGESTED_KEYS: Suggested[] = [
-  { key: "grok_api_key", description: "xAI Grok or OpenRouter LLM API key" },
+  { key: "grok_api_key", description: "xAI Grok or Groq LLM API key" },
   { key: "google_oauth_client_id", description: "Google OAuth client ID", isSecret: false },
   { key: "google_oauth_client_secret", description: "Google OAuth client secret" },
-  { key: "gmail_sync_label", description: "Gmail label/query for sync (optional)", isSecret: false },
+  { key: "huggingface_api_key", description: "HF Inference API token (embeddings on Vercel)" },
+  { key: "gmail_sync_query", description: "Gmail search query for sync", isSecret: false },
 ];
 
 export function SettingsClient({ initialKeys }: { initialKeys: ConfigKeyRow[] }) {
