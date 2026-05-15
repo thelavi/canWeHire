@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Application } from "@/lib/applications-store";
 import { DemoTrackerClient } from "./demo-tracker-client";
 
@@ -166,12 +167,12 @@ export default function DemoTrackerPage() {
             </p>
             <h1 className="text-lg font-semibold text-[#111827]">Application tracker preview</h1>
           </div>
-          <a
+          <Link
             href="/"
             className="rounded-md border border-[#d8dee8] bg-white px-3 py-1.5 text-sm font-medium text-[#475569] hover:bg-[#f1f5f9]"
           >
             Back to home
-          </a>
+          </Link>
         </div>
       </header>
 
