@@ -9,31 +9,67 @@ type Props = Readonly<{
   callbackReason: string | null;
 }>;
 
+type SyncResultSummary = {
+  ok: boolean;
+  scanned?: number;
+  recruiterFiltered?: number;
+  classified?: number;
+  created?: number;
+  updated?: number;
+  skipped?: number;
+  elapsedMs?: number;
+  errors?: string[];
+  error?: string;
+};
+
 export function GmailConnectCard({
   connected,
   gmailEmail,
   callbackStatus,
   callbackReason,
 }: Props) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"disconnect" | "sync" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastSync, setLastSync] = useState<SyncResultSummary | null>(null);
 
   async function handleDisconnect() {
     if (!confirm("Disconnect Gmail? Tokens will be revoked.")) return;
-    setBusy(true);
+    setBusy("disconnect");
     setError(null);
     try {
       const res = await fetch("/api/auth/google/disconnect", { method: "POST" });
       const json = (await res.json()) as { ok?: boolean; error?: string };
       if (!res.ok || !json.ok) {
         setError(json.error ?? `HTTP ${res.status}`);
-        setBusy(false);
+        setBusy(null);
         return;
       }
       window.location.replace("/admin/tracker");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Request failed.");
-      setBusy(false);
+      setBusy(null);
+    }
+  }
+
+  async function handleSync() {
+    setBusy("sync");
+    setError(null);
+    setLastSync(null);
+    try {
+      const res = await fetch("/api/sync/gmail", { method: "POST" });
+      const json = (await res.json()) as SyncResultSummary;
+      if (!res.ok || json.ok === false) {
+        setError(json.error ?? `HTTP ${res.status}`);
+        setLastSync(json);
+        setBusy(null);
+        return;
+      }
+      setLastSync(json);
+      // Reload Kanban with any new rows.
+      window.location.replace("/admin/tracker");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sync failed.");
+      setBusy(null);
     }
   }
 
@@ -60,8 +96,8 @@ export function GmailConnectCard({
           <h2 className="text-sm font-semibold text-[#111827]">Gmail sync</h2>
           {connected ? (
             <p className="text-xs text-[#64748b]">
-              Connected{gmailEmail ? ` as ${gmailEmail}` : ""}. Daily sync (Phase 8) will
-              pull recruiter emails and auto-add applications.
+              Connected{gmailEmail ? ` as ${gmailEmail}` : ""}. Run sync now or wait for
+              the daily cron (Phase 8).
             </p>
           ) : (
             <p className="text-xs text-[#64748b]">
@@ -71,14 +107,24 @@ export function GmailConnectCard({
           )}
         </div>
         {connected ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleDisconnect}
-            className="rounded-md border border-[#fca5a5] bg-white px-3 py-1.5 text-sm font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
-          >
-            {busy ? "Disconnecting…" : "Disconnect"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={handleSync}
+              className="rounded-md bg-[#111] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#1f2937] disabled:opacity-50"
+            >
+              {busy === "sync" ? "Syncing…" : "Sync now"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={handleDisconnect}
+              className="rounded-md border border-[#fca5a5] bg-white px-3 py-1.5 text-sm font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
+            >
+              {busy === "disconnect" ? "Disconnecting…" : "Disconnect"}
+            </button>
+          </div>
         ) : (
           <a
             href="/api/auth/google/connect"
@@ -88,6 +134,15 @@ export function GmailConnectCard({
           </a>
         )}
       </div>
+
+      {lastSync ? (
+        <p className="mt-3 rounded border border-[#bfdbfe] bg-[#eff6ff] px-3 py-2 text-xs text-[#1e3a8a]">
+          Scanned {lastSync.scanned ?? 0} · Recruiter {lastSync.recruiterFiltered ?? 0} ·
+          Created {lastSync.created ?? 0} · Updated {lastSync.updated ?? 0} · Skipped{" "}
+          {lastSync.skipped ?? 0}
+          {lastSync.elapsedMs ? ` · ${(lastSync.elapsedMs / 1000).toFixed(1)}s` : ""}
+        </p>
+      ) : null}
     </section>
   );
 }
