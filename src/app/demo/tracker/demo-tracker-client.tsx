@@ -209,7 +209,7 @@ export function DemoTrackerClient({
             key={status}
             onDragOver={(e) => e.preventDefault()}
             onDrop={() => handleDropOnColumn(status)}
-            className={`grid w-[260px] shrink-0 content-start gap-2 self-start rounded-md border ${STATUS_COLORS[status]} p-2 min-h-[200px]`}
+            className={`flex w-[260px] shrink-0 flex-col gap-2 self-start rounded-md border ${STATUS_COLORS[status]} p-2 min-h-[200px]`}
           >
             <header className="flex items-center justify-between px-1">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-[#475569]">
@@ -219,7 +219,7 @@ export function DemoTrackerClient({
                 {grouped[status].length}
               </span>
             </header>
-            <ul className="grid gap-2">
+            <ul className="flex min-w-0 flex-col gap-2">
               {grouped[status].map((app) => {
                 const badge = SOURCE_BADGES[app.source];
                 return (
@@ -228,7 +228,7 @@ export function DemoTrackerClient({
                     draggable
                     onDragStart={() => setDragging(app.id)}
                     onDragEnd={() => setDragging(null)}
-                    className={`grid cursor-grab gap-1 rounded-md border border-[#e2e8f0] bg-white p-2.5 text-xs shadow-sm transition hover:shadow ${
+                    className={`flex min-w-0 cursor-grab flex-col gap-1 overflow-hidden rounded-md border border-[#e2e8f0] bg-white p-2.5 text-xs shadow-sm transition hover:shadow ${
                       dragging === app.id ? "opacity-50" : ""
                     }`}
                   >
