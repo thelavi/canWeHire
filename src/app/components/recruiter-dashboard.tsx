@@ -7,6 +7,15 @@ import {
   type MatchResult,
 } from "@/lib/matching";
 import { resumeTextForMatching } from "@/data/resume-chunks";
+import { ResumeUploadModal } from "./resume-upload-modal";
+
+type UploadedSource = {
+  kind: "resume" | "linkedin";
+  fileName: string;
+  pages: number;
+  chars: number;
+  text: string;
+};
 
 type ChatMessage = {
   role: "recruiter" | "assistant";
@@ -21,6 +30,20 @@ export function RecruiterDashboard() {
   const [result, setResult] = useState<MatchResult | null>(null);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadedSources, setUploadedSources] = useState<UploadedSource[]>([]);
+
+  function applyUpload(combinedText: string, sources: UploadedSource[]) {
+    setResumeText(combinedText);
+    setUploadedSources(sources);
+    setResult(null);
+  }
+
+  function resetToDemoResume() {
+    setResumeText(starterResume);
+    setUploadedSources([]);
+    setResult(null);
+  }
 
   const parsedResume = useMemo(() => parseResumeSections(resumeText), [resumeText]);
   const resumeSkills = useMemo(() => extractSkills(resumeText), [resumeText]);
@@ -70,7 +93,30 @@ export function RecruiterDashboard() {
           <div className="flex flex-wrap items-center gap-3 text-sm text-[#475569]">
             <StatusPill label={`${wordCount} JD words`} />
             <StatusPill label={`${parsedResume.length} resume sections`} />
-            <StatusPill label="Embeddings + semantic search" emphasis />
+            <StatusPill
+              label={
+                uploadedSources.length > 0
+                  ? `Custom: ${uploadedSources.map((s) => s.kind).join(" + ")}`
+                  : "Embeddings + semantic search"
+              }
+              emphasis
+            />
+            <button
+              type="button"
+              onClick={() => setUploadOpen(true)}
+              className="rounded-md bg-[#176b5d] px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-[#115449]"
+            >
+              {uploadedSources.length > 0 ? "Change resume" : "Try your resume"}
+            </button>
+            {uploadedSources.length > 0 ? (
+              <button
+                type="button"
+                onClick={resetToDemoResume}
+                className="rounded-md border border-[#d8dee8] bg-white px-3 py-1.5 text-sm font-medium text-[#475569] hover:bg-[#f1f5f9]"
+              >
+                Use demo resume
+              </button>
+            ) : null}
             <a
               href="/demo/tracker"
               className="rounded-md border border-[#176b5d] bg-white px-3 py-1.5 text-sm font-semibold text-[#176b5d] transition hover:bg-[#176b5d] hover:text-white"
@@ -110,6 +156,12 @@ export function RecruiterDashboard() {
           <RecruiterChat result={result} jobDescription={jobDescription} />
         </aside>
       </div>
+
+      <ResumeUploadModal
+        open={uploadOpen}
+        onClose={() => setUploadOpen(false)}
+        onApply={applyUpload}
+      />
     </main>
   );
 }
