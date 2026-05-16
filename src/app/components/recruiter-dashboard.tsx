@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
+  extractCandidateName,
   extractSkills,
   parseResumeSections,
   type MatchResult,
@@ -48,6 +49,11 @@ export function RecruiterDashboard() {
   const parsedResume = useMemo(() => parseResumeSections(resumeText), [resumeText]);
   const resumeSkills = useMemo(() => extractSkills(resumeText), [resumeText]);
   const jobSkills = useMemo(() => extractSkills(jobDescription), [jobDescription]);
+  const isCustomResume = uploadedSources.length > 0;
+  const candidateName = useMemo(
+    () => (isCustomResume ? extractCandidateName(resumeText) ?? "the candidate" : "Lavi"),
+    [isCustomResume, resumeText],
+  );
   const wordCount = useMemo(
     () => jobDescription.trim().split(/\s+/).filter(Boolean).length,
     [jobDescription],
@@ -156,7 +162,9 @@ export function RecruiterDashboard() {
           <RecruiterChat
             result={result}
             jobDescription={jobDescription}
-            customResumeText={uploadedSources.length > 0 ? resumeText : null}
+            customResumeText={isCustomResume ? resumeText : null}
+            candidateName={candidateName}
+            isCustomResume={isCustomResume}
           />
         </aside>
       </div>
@@ -382,25 +390,40 @@ function SemanticMatchingPanel({
 
 const CHAT_STORAGE_KEY = "canwehire:chat-history-v1";
 
-const initialChatMessage: ChatMessage = {
+const defaultGreeting: ChatMessage = {
   role: "assistant",
   content:
     "Hi! I'm Lavi's AI assistant. Ask me anything about his background, skills, or fit for this role.",
 };
 
+function buildGreeting(candidateName: string, isCustomResume: boolean): ChatMessage {
+  if (!isCustomResume) return defaultGreeting;
+  return {
+    role: "assistant",
+    content: `Hi! I'm ${candidateName}'s AI assistant. Ask me anything about ${candidateName}'s background, skills, or fit for this role.`,
+  };
+}
+
 function RecruiterChat({
   result,
   jobDescription,
   customResumeText,
+  candidateName,
+  isCustomResume,
 }: {
   result: MatchResult | null;
   jobDescription: string;
   customResumeText: string | null;
+  candidateName: string;
+  isCustomResume: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([initialChatMessage]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    buildGreeting(candidateName, isCustomResume),
+  ]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const previousCandidateRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -432,13 +455,31 @@ function RecruiterChat({
   }, [messages]);
 
   function clearChat() {
-    setMessages([initialChatMessage]);
+    setMessages([buildGreeting(candidateName, isCustomResume)]);
     try {
       window.localStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {
       // ignore
     }
   }
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    const prev = previousCandidateRef.current;
+    if (prev === null) {
+      previousCandidateRef.current = candidateName;
+      return;
+    }
+    if (prev !== candidateName) {
+      previousCandidateRef.current = candidateName;
+      setMessages([buildGreeting(candidateName, isCustomResume)]);
+      try {
+        window.localStorage.removeItem(CHAT_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  }, [candidateName, isCustomResume, isHydrated]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

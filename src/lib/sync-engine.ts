@@ -46,7 +46,7 @@ export type SyncResult = {
 };
 
 const DEFAULT_QUERY = "newer_than:7d";
-const MAX_LIST = 80;
+const MAX_LIST = 25;
 
 function normalizeCompany(s: string | null | undefined): string {
   if (!s) return "";
@@ -192,15 +192,24 @@ export async function runGmailSync(userId: string): Promise<SyncResult> {
   }
   result.scanned = refs.length;
 
-  // Fetch all messages.
+  // Fetch all messages in parallel (Gmail tolerates concurrent reads).
+  const fetched = await Promise.all(
+    refs.map(async (ref) => {
+      try {
+        const msg = await getMessage(userId, ref.id);
+        return { ok: true as const, msg };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "get_failed";
+        return { ok: false as const, id: ref.id, message };
+      }
+    }),
+  );
   const parsed: GmailParsedMessage[] = [];
-  for (const ref of refs) {
-    try {
-      const msg = await getMessage(userId, ref.id);
-      if (msg) parsed.push(msg);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "get_failed";
-      errors.push(`${ref.id}: ${message}`);
+  for (const f of fetched) {
+    if (f.ok) {
+      if (f.msg) parsed.push(f.msg);
+    } else {
+      errors.push(`${f.id}: ${f.message}`);
     }
   }
 

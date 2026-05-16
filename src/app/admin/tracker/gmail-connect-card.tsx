@@ -5,9 +5,33 @@ import { useState } from "react";
 type Props = Readonly<{
   connected: boolean;
   gmailEmail: string | null;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
   callbackStatus: string | null;
   callbackReason: string | null;
 }>;
+
+function formatRelative(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return iso;
+  const diff = Date.now() - then;
+  if (diff < 0) return "just now";
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return `${sec}s ago`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 30) return `${day}d ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function formatAbsolute(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString();
+}
 
 type SyncResultSummary = {
   ok: boolean;
@@ -22,9 +46,74 @@ type SyncResultSummary = {
   error?: string;
 };
 
+function ConnectedInfo({
+  gmailEmail,
+  lastSyncedAt,
+  lastSyncError,
+}: Readonly<{
+  gmailEmail: string | null;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
+}>) {
+  return (
+    <>
+      <p className="text-xs text-[#64748b]">
+        Connected{gmailEmail ? ` as ${gmailEmail}` : ""}. Run sync now or wait for the
+        daily cron.
+      </p>
+      {lastSyncedAt ? (
+        <p
+          className="mt-1 text-xs text-[#64748b]"
+          title={formatAbsolute(lastSyncedAt)}
+        >
+          Last sync: {formatRelative(lastSyncedAt)} · {formatAbsolute(lastSyncedAt)}
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-[#64748b]">Last sync: never</p>
+      )}
+      {lastSyncError ? (
+        <p className="mt-1 text-xs text-[#b91c1c]">Last error: {lastSyncError}</p>
+      ) : null}
+    </>
+  );
+}
+
+function ActionButtons({
+  busy,
+  onSync,
+  onDisconnect,
+}: Readonly<{
+  busy: "disconnect" | "sync" | null;
+  onSync: () => void;
+  onDisconnect: () => void;
+}>) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        disabled={busy !== null}
+        onClick={onSync}
+        className="rounded-md bg-[#111] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#1f2937] disabled:opacity-50"
+      >
+        {busy === "sync" ? "Syncing…" : "Sync now"}
+      </button>
+      <button
+        type="button"
+        disabled={busy !== null}
+        onClick={onDisconnect}
+        className="rounded-md border border-[#fca5a5] bg-white px-3 py-1.5 text-sm font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
+      >
+        {busy === "disconnect" ? "Disconnecting…" : "Disconnect"}
+      </button>
+    </div>
+  );
+}
+
 export function GmailConnectCard({
   connected,
   gmailEmail,
+  lastSyncedAt,
+  lastSyncError,
   callbackStatus,
   callbackReason,
 }: Props) {
@@ -57,7 +146,19 @@ export function GmailConnectCard({
     setLastSync(null);
     try {
       const res = await fetch("/api/sync/gmail", { method: "POST" });
-      const json = (await res.json()) as SyncResultSummary;
+      const raw = await res.text();
+      let json: SyncResultSummary | null = null;
+      try {
+        json = JSON.parse(raw) as SyncResultSummary;
+      } catch {
+        const fallback =
+          res.status === 504
+            ? "Sync timed out. Daily cron will pick up remaining mail; try Sync now again in a minute."
+            : `HTTP ${res.status}. ${raw.slice(0, 120)}`;
+        setError(fallback);
+        setBusy(null);
+        return;
+      }
       if (!res.ok || json.ok === false) {
         setError(json.error ?? `HTTP ${res.status}`);
         setLastSync(json);
@@ -95,10 +196,11 @@ export function GmailConnectCard({
         <div>
           <h2 className="text-sm font-semibold text-[#111827]">Gmail sync</h2>
           {connected ? (
-            <p className="text-xs text-[#64748b]">
-              Connected{gmailEmail ? ` as ${gmailEmail}` : ""}. Run sync now or wait for
-              the daily cron (Phase 8).
-            </p>
+            <ConnectedInfo
+              gmailEmail={gmailEmail}
+              lastSyncedAt={lastSyncedAt}
+              lastSyncError={lastSyncError}
+            />
           ) : (
             <p className="text-xs text-[#64748b]">
               Not connected. Link your Gmail account to auto-discover applications from
@@ -107,24 +209,7 @@ export function GmailConnectCard({
           )}
         </div>
         {connected ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={handleSync}
-              className="rounded-md bg-[#111] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#1f2937] disabled:opacity-50"
-            >
-              {busy === "sync" ? "Syncing…" : "Sync now"}
-            </button>
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={handleDisconnect}
-              className="rounded-md border border-[#fca5a5] bg-white px-3 py-1.5 text-sm font-medium text-[#b91c1c] hover:bg-[#fef2f2] disabled:opacity-50"
-            >
-              {busy === "disconnect" ? "Disconnecting…" : "Disconnect"}
-            </button>
-          </div>
+          <ActionButtons busy={busy} onSync={handleSync} onDisconnect={handleDisconnect} />
         ) : (
           <a
             href="/api/auth/google/connect"

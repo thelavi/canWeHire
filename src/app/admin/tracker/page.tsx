@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import { listApplications } from "@/lib/applications-store";
 import { getConfig } from "@/lib/config-store";
+import { getSyncState } from "@/lib/gmail-sync-state";
 import { getGoogleConnection } from "@/lib/oauth-tokens-store";
 import { GmailConnectCard } from "./gmail-connect-card";
 import { TrackerClient } from "./tracker-client";
@@ -20,10 +21,11 @@ export default async function TrackerPage({
     return null;
   }
 
-  const [applications, connection, gmailEmail, params] = await Promise.all([
+  const [applications, connection, gmailEmail, syncState, params] = await Promise.all([
     listApplications(session.user.id),
     getGoogleConnection(session.user.id),
     getConfig(`gmail_email:${session.user.id}`),
+    getSyncState(session.user.id),
     searchParams,
   ]);
 
@@ -42,6 +44,8 @@ export default async function TrackerPage({
       <GmailConnectCard
         connected={connection.connected}
         gmailEmail={gmailEmail}
+        lastSyncedAt={syncState?.last_synced_at ?? null}
+        lastSyncError={syncState?.last_error ?? null}
         callbackStatus={params.gmail ?? null}
         callbackReason={params.reason ?? null}
       />

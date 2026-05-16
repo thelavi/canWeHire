@@ -300,6 +300,25 @@ export function cosineSimilarity(a: number[], b: number[]) {
   return dot / (Math.sqrt(aMagnitude) * Math.sqrt(bMagnitude));
 }
 
+export function extractCandidateName(text: string): string | null {
+  const lines = text
+    .trim()
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+
+  const namePattern =
+    /^([A-Z][a-zA-Z'-]+(?:\s+(?:[A-Z][a-zA-Z'-]+|[A-Z]\.))(?:\s+[A-Z][a-zA-Z'-]+)?)/;
+
+  for (const line of lines) {
+    const head = line.split(/[|·•@]|\s{2,}/)[0]?.trim() ?? "";
+    const match = namePattern.exec(head);
+    if (match) return match[1];
+  }
+  return null;
+}
+
 export function extractSkills(text: string) {
   const lowerText = text.toLowerCase();
 
