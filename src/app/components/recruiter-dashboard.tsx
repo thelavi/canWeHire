@@ -153,7 +153,11 @@ export function RecruiterDashboard() {
             </div>
           ) : null}
           <SemanticMatchingPanel result={result} jobSkills={jobSkills} />
-          <RecruiterChat result={result} jobDescription={jobDescription} />
+          <RecruiterChat
+            result={result}
+            jobDescription={jobDescription}
+            customResumeText={uploadedSources.length > 0 ? resumeText : null}
+          />
         </aside>
       </div>
 
@@ -387,9 +391,11 @@ const initialChatMessage: ChatMessage = {
 function RecruiterChat({
   result,
   jobDescription,
+  customResumeText,
 }: {
   result: MatchResult | null;
   jobDescription: string;
+  customResumeText: string | null;
 }) {
   const [draft, setDraft] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
@@ -464,6 +470,7 @@ function RecruiterChat({
           messages: apiMessages,
           jobDescription,
           matchResult: result ?? undefined,
+          resumeText: customResumeText ?? undefined,
         }),
       });
 

@@ -14,13 +14,19 @@ export const dynamic = "force-dynamic";
 const MAX_MESSAGE_CHARS = 1500;
 const MAX_HISTORY_MESSAGES = 24;
 const MAX_JD_CHARS = 8000;
+const MAX_RESUME_CHARS = 20000;
 const CHAT_RATE_LIMIT = { limit: 20, windowMs: 5 * 60 * 1000 };
 
-const RESUME_CONTEXT = resumeChunks
+const DEFAULT_RESUME_CONTEXT = resumeChunks
   .map((chunk) => `### ${chunk.title}\n${chunk.content}\nTags: ${chunk.tags.join(", ")}`)
   .join("\n\n");
 
-function buildSystemPrompt(jobDescription?: string, matchResult?: Record<string, unknown>) {
+function buildSystemPrompt(
+  resumeContext: string,
+  isCustomResume: boolean,
+  jobDescription?: string,
+  matchResult?: Record<string, unknown>,
+) {
   const jdSection = jobDescription
     ? `\n\n## Role Being Evaluated\n${jobDescription.trim()}`
     : "";
@@ -30,13 +36,30 @@ function buildSystemPrompt(jobDescription?: string, matchResult?: Record<string,
       ? `\n\n## Current Match Analysis\nScore: ${matchResult.score}/100 (${matchResult.confidence} confidence)\nMatched skills: ${(matchResult.matchedSkills as string[]).join(", ")}\nSkills to validate: ${(matchResult.missingSignals as string[]).join(", ") || "none flagged"}\nSummary: ${matchResult.summary}`
       : "";
 
+  if (isCustomResume) {
+    return `You are an AI assistant helping a recruiter evaluate a job candidate. The candidate's resume (and optionally LinkedIn profile) is provided below. A recruiter is asking questions about this candidate's background, skills, and fit for the role.
+
+Your job is to answer on the candidate's behalf — confidently, specifically, and concisely — using only the real details from the resume and profile below. Do not make up projects, numbers, or experience that aren't in the documents.
+
+## Candidate Resume & Profile
+
+${resumeContext}${jdSection}${matchSection}
+
+## How to respond
+- Keep answers short and direct (2–4 sentences unless a longer answer is clearly needed)
+- Ground every claim in a real example from the candidate's documents
+- If the recruiter asks about something the candidate hasn't done, be honest but pivot to the closest relevant experience
+- Refer to the candidate as "the candidate" or by name if their name appears in the resume
+- If no match has been run yet and the recruiter asks about fit, ask them to run the semantic match first`;
+  }
+
   return `You are an AI assistant representing Lavi Sharma, a Frontend Engineer with 4+ years of experience. A recruiter is evaluating Lavi for a role and asking questions about his background, skills, and fit.
 
 Your job is to answer on Lavi's behalf — confidently, specifically, and concisely — using only the real details from his resume and LinkedIn profile below. Do not make up projects, numbers, or experience he doesn't have.
 
 ## Lavi Sharma's Resume & LinkedIn Profile
 
-${RESUME_CONTEXT}${jdSection}${matchSection}
+${resumeContext}${jdSection}${matchSection}
 
 ## How to respond
 - Keep answers short and direct (2–4 sentences unless a longer answer is clearly needed)
@@ -72,6 +95,7 @@ export async function POST(request: Request) {
       messages?: Array<{ role: "user" | "assistant"; content: string }>;
       jobDescription?: string;
       matchResult?: Record<string, unknown>;
+      resumeText?: string;
     };
 
     const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -101,6 +125,12 @@ export async function POST(request: Request) {
 
     const jobDescription = (body.jobDescription ?? "").slice(0, MAX_JD_CHARS);
 
+    const trimmedResume = (body.resumeText ?? "").trim();
+    const hasCustomResume = trimmedResume.length > 0;
+    const resumeContext = hasCustomResume
+      ? trimmedResume.slice(0, MAX_RESUME_CHARS)
+      : DEFAULT_RESUME_CONTEXT;
+
     const apiKey = await getGroqApiKey();
 
     if (!apiKey) {
@@ -120,7 +150,10 @@ export async function POST(request: Request) {
       stream: true,
       max_tokens: 512,
       messages: [
-        { role: "system", content: buildSystemPrompt(jobDescription, body.matchResult) },
+        {
+          role: "system",
+          content: buildSystemPrompt(resumeContext, hasCustomResume, jobDescription, body.matchResult),
+        },
         ...sanitizedMessages,
       ],
     });
@@ -150,6 +183,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
+    console.error("[/api/chat] error:", error);
     const message = error instanceof Error ? error.message : "Chat request failed.";
     return new Response(JSON.stringify({ error: message }), {
       status: 500,
