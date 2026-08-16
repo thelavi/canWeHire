@@ -112,8 +112,14 @@ async function callHfEndpoint(endpoint: string, text: string, apiKey: string) {
 }
 
 async function embedViaHuggingFace(text: string, apiKey: string): Promise<number[]> {
-  // Try the legacy endpoint first; if HF returns 404 or HTML, try the new router.
-  let res = await callHfEndpoint(HF_ENDPOINT, text, apiKey);
+  // Try the legacy endpoint first; if HF returns 404/503, or the connection itself
+  // fails (legacy host can refuse/reset instead of responding), try the new router.
+  let res: Response;
+  try {
+    res = await callHfEndpoint(HF_ENDPOINT, text, apiKey);
+  } catch {
+    res = await callHfEndpoint(HF_ROUTER_ENDPOINT, text, apiKey);
+  }
   if (!res.ok && (res.status === 404 || res.status === 503)) {
     res = await callHfEndpoint(HF_ROUTER_ENDPOINT, text, apiKey);
   }
