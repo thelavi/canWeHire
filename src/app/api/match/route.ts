@@ -136,8 +136,16 @@ function buildVectorStoreResult(
   const weightedScore = Math.round(topSections.reduce(
     (sum, section, index) => sum + section.score * weights[index] / sumWeights, 0,
   ));
-  const skillBoost = jobSkills.length ? Math.round((matchedSkills.length / jobSkills.length) * 12) : 4;
-  const score = Math.max(1, Math.min(99, weightedScore + skillBoost));
+  const preferredStart = jobDescription.search(/\b(nice to have|preferred|bonus|plus)\b/i);
+  const requiredSkills = preferredStart >= 0 ? extractSkills(jobDescription.slice(0, preferredStart)) : jobSkills;
+  const preferredSkills = preferredStart >= 0 ? extractSkills(jobDescription.slice(preferredStart)) : [];
+  const requiredMatched = requiredSkills.filter((skill) => resumeSkills.includes(skill)).length;
+  const preferredMatched = preferredSkills.filter((skill) => resumeSkills.includes(skill)).length;
+  const requiredCoverage = requiredSkills.length ? requiredMatched / requiredSkills.length : 1;
+  const preferredCoverage = preferredSkills.length ? preferredMatched / preferredSkills.length : 1;
+  let score = Math.round(weightedScore * 0.6 + requiredCoverage * 25 + preferredCoverage * 5 + 10);
+  if (requiredSkills.length - requiredMatched >= 2) score = Math.min(score, 75);
+  score = Math.max(1, Math.min(99, score));
   const confidence = score >= 78 ? "High" : score >= 58 ? "Medium" : "Low";
 
   return {
@@ -150,6 +158,10 @@ function buildVectorStoreResult(
         : `Review fit. Supabase pgvector found partial resume evidence; validate ${formatList(missingSignals)}.`,
     matchedSkills: matchedSkills.map(formatSkill),
     missingSignals,
+    requiredMatched,
+    requiredTotal: requiredSkills.length,
+    preferredMatched,
+    preferredTotal: preferredSkills.length,
     sections,
   };
 }

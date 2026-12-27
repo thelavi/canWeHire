@@ -326,7 +326,7 @@ function ScorePanel({
         <div>
           <h2 className="text-sm font-semibold text-[#111827]">Match score</h2>
           <p className="mt-1 text-xs text-[#64748b]">
-            {result?.model ?? "Awaiting semantic match"}
+            {result ? "Resume evidence and skills analysis" : "Awaiting semantic match"}
           </p>
         </div>
         <span className="rounded-md border border-[#d8dee8] px-2.5 py-1 text-xs font-semibold text-[#475569]">
@@ -364,6 +364,12 @@ function ScorePanel({
               : ""}
             {result.missingSignals.length ? ` · ${result.missingSignals.length} skill${result.missingSignals.length === 1 ? "" : "s"} to validate` : " · no missing skill signals"}
           </p>
+          {result.requiredTotal !== undefined ? (
+            <p className="mt-1">
+              Required skills: {result.requiredMatched}/{result.requiredTotal}
+              {result.preferredTotal ? ` · Preferred skills: ${result.preferredMatched}/${result.preferredTotal}` : ""}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>
