@@ -10,6 +10,10 @@ export type MatchResult = {
   model: string;
   matchedSkills: string[];
   missingSignals: string[];
+  requiredMatched?: number;
+  requiredTotal?: number;
+  preferredMatched?: number;
+  preferredTotal?: number;
   sections: Array<MatchSection & { score: number }>;
 };
 
@@ -329,7 +333,12 @@ export function extractCandidateName(text: string): string | null {
 }
 
 export function extractSkills(text: string) {
-  const lowerText = text.toLowerCase().replace(/\bspring[-\s]*boot\b/g, "spring boot");
+  const lowerText = text.toLowerCase()
+    .replace(/\bhtml5\b/g, "html")
+    .replace(/\bcss3\b/g, "css")
+    .replace(/\breact\.js\b|\breactjs\b/g, "react")
+    .replace(/\bnode\.js\b|\bnodejs\b/g, "node")
+    .replace(/\bspring[-\s]*boot\b/g, "spring boot");
 
   return skillLexicon
     .filter((skill) => {
@@ -357,6 +366,15 @@ export function buildResult(
   const resumeSkills = extractSkills(resumeSections.map((section) => section.text).join(" "));
   const jobSkills = extractSkills(jobDescription);
   const matchedSkills = jobSkills.filter((skill) => resumeSkills.includes(skill));
+  const preferredStart = jobDescription.search(/\b(nice to have|preferred|bonus|plus)\b/i);
+  const requiredJobSkills = preferredStart >= 0
+    ? extractSkills(jobDescription.slice(0, preferredStart))
+    : jobSkills;
+  const preferredJobSkills = preferredStart >= 0
+    ? extractSkills(jobDescription.slice(preferredStart))
+    : [];
+  const requiredMatched = requiredJobSkills.filter((skill) => resumeSkills.includes(skill)).length;
+  const preferredMatched = preferredJobSkills.filter((skill) => resumeSkills.includes(skill)).length;
   const missingSignals = jobSkills
     .filter((skill) => !resumeSkills.includes(skill))
     .slice(0, 6)
@@ -372,8 +390,11 @@ export function buildResult(
     }, 0),
   );
 
-  const skillBoost = jobSkills.length ? Math.round((matchedSkills.length / jobSkills.length) * 12) : 4;
-  const score = Math.max(1, Math.min(99, weightedScore + skillBoost));
+  const requiredCoverage = requiredJobSkills.length ? requiredMatched / requiredJobSkills.length : 1;
+  const preferredCoverage = preferredJobSkills.length ? preferredMatched / preferredJobSkills.length : 1;
+  let score = Math.round(weightedScore * 0.6 + requiredCoverage * 25 + preferredCoverage * 5 + 10);
+  if (requiredJobSkills.length - requiredMatched >= 2) score = Math.min(score, 75);
+  score = Math.max(1, Math.min(99, score));
   const confidence = score >= 78 ? "High" : score >= 58 ? "Medium" : "Low";
 
   return {
@@ -383,6 +404,10 @@ export function buildResult(
     summary: buildSummary(score, matchedSkills, missingSignals),
     matchedSkills: matchedSkills.map(titleCase),
     missingSignals,
+    requiredMatched,
+    requiredTotal: requiredJobSkills.length,
+    preferredMatched,
+    preferredTotal: preferredJobSkills.length,
     sections: scoredSections.slice(0, 4),
   };
 }
@@ -400,6 +425,11 @@ export function buildKeywordResult(
     .filter((skill) => !resumeSkills.includes(skill))
     .slice(0, 6)
     .map(titleCase);
+  const preferredStart = jobDescription.search(/\b(nice to have|preferred|bonus|plus)\b/i);
+  const requiredSkills = preferredStart >= 0 ? extractSkills(jobDescription.slice(0, preferredStart)) : jobSkills;
+  const preferredSkills = preferredStart >= 0 ? extractSkills(jobDescription.slice(preferredStart)) : [];
+  const requiredMatched = requiredSkills.filter((skill) => resumeSkills.includes(skill)).length;
+  const preferredMatched = preferredSkills.filter((skill) => resumeSkills.includes(skill)).length;
 
   const terms = new Set(tokenize(jobDescription).filter((term) => term.length > 2));
   function keywordCoverage(text: string) {
@@ -431,6 +461,10 @@ export function buildKeywordResult(
     summary: "Semantic inference is temporarily unavailable. This estimate uses exact skill and word overlap; validate the evidence manually.",
     matchedSkills: matchedSkills.map(titleCase),
     missingSignals,
+    requiredMatched,
+    requiredTotal: requiredSkills.length,
+    preferredMatched,
+    preferredTotal: preferredSkills.length,
     sections,
   };
 }

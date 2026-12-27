@@ -364,6 +364,12 @@ function ScorePanel({
               : ""}
             {result.missingSignals.length ? ` · ${result.missingSignals.length} skill${result.missingSignals.length === 1 ? "" : "s"} to validate` : " · no missing skill signals"}
           </p>
+          {result.requiredTotal !== undefined ? (
+            <p className="mt-1">
+              Required skills: {result.requiredMatched}/{result.requiredTotal}
+              {result.preferredTotal ? ` · Preferred skills: ${result.preferredMatched}/${result.preferredTotal}` : ""}
+            </p>
+          ) : null}
         </div>
       ) : null}
     </section>
