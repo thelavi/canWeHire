@@ -6,7 +6,7 @@ import type {
 } from "@/lib/applications-store";
 import type { GmailParsedMessage } from "@/lib/gmail";
 
-const MODEL = "llama-3.3-70b-versatile";
+const MODEL = "openai/gpt-oss-120b";
 const BATCH_SIZE = 10;
 
 export type ClassifiedEmail = {
