@@ -129,19 +129,15 @@ separate development Supabase project to avoid operating on production data.
   trigger a labelled keyword-only estimate with low confidence.
 - Admin indexing/upload requires an authenticated admin. A failed inference
   does not delete the existing resume knowledge base.
-- Groq recruiter chat and Gmail/email classification are separate features;
-  continue using the existing Groq API key, subject to its account limits.
+- Groq recruiter chat uses the existing Groq API key, subject to its account limits.
   The current chat/classification model is `openai/gpt-oss-120b` on Groq.
   No key is required for keyword-only matching. Chat sends its context to
   the configured LLM provider; don't submit private resumes without permission.
 
 ## Application tracker
 
-The tracker supports manual application, referral, and status management. Gmail
-sync code remains available for future work, but Gmail connection controls are
-not shown in the current tracker UI. This keeps the recruiter-facing product
-focused on reliable manual tracking rather than exposing an incomplete OAuth
-integration. The separate demo tracker is not linked from the homepage.
+The tracker supports manual applications, referrals, and status management.
+It is intentionally kept separate from the recruiter resume-matching flow.
 
 ## Product behaviour
 
