@@ -90,11 +90,25 @@ describe("match route", () => {
     expect(mocks.embedBatch).toHaveBeenCalledWith(expect.any(Array), { cache: false });
   });
 
-  it("survives a missing or stale index by matching the demo directly", async () => {
+  it("survives a missing or stale index by matching stored content directly", async () => {
     mocks.search.mockResolvedValue([]);
     const response = await POST(request({ jobDescription: jd }));
     expect((await response.json()).model).toContain("cosine similarity");
-    expect(mocks.embedBatch).toHaveBeenCalledWith(expect.any(Array), { cache: true });
+    expect(mocks.embedBatch).toHaveBeenCalledWith([expect.stringContaining("React and TypeScript, testing")], { cache: false });
+  });
+
+  it("uses saved backend evidence even when embeddings fail", async () => {
+    mocks.embed.mockRejectedValue(new Error("offline"));
+    mocks.list.mockResolvedValue([{ title: "Backend", content: "Spring Boot", tags: ["Hibernate"] }]);
+    const response = await POST(request({ jobDescription: jd + " Spring-Boot and Hibernate" }));
+    const result = await response.json();
+    expect(result.matchedSkills.join(" ").toLowerCase()).toContain("spring boot");
+    expect(result.matchedSkills).not.toContain("React");
+  });
+
+  it("does not substitute a demo for an unavailable profile", async () => {
+    mocks.list.mockRejectedValue(new Error("offline"));
+    expect((await POST(request({ jobDescription: jd }))).status).toBe(503);
   });
 
   it("returns a useful, labeled fallback when inference fails", async () => {

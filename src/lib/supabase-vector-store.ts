@@ -61,27 +61,36 @@ export async function indexResumeChunks() {
   const existing = await listResumeChunks();
   const chunks: ChunkInput[] = existing.length ? existing : resumeChunks;
   const embeddings = await createLocalEmbeddings(chunks.map(formatChunkForEmbedding));
-  const rows = chunks.map((chunk, index) => ({
-    id: chunk.id,
-    title: chunk.title,
-    content: chunk.content,
-    source: chunk.source,
-    tags: chunk.tags,
-    embedding: toPgVector(embeddings[index]),
+  const vectors = embeddings.map(embedding => ({
+    embedding: toPgVector(embedding),
     embedding_model: getEmbeddingModelName(),
   }));
-
-  // All vectors are generated before the upsert, so a failed inference leaves
-  // the existing index intact.
-  const { error } = await supabase.from("resume_chunks").upsert(rows, {
-    onConflict: "id",
-  });
-
-  if (error) {
-    throw error;
+  if (!existing.length) {
+    // Do not overwrite an admin upload racing initial seeding.
+    const { data, error } = await supabase.from("resume_chunks")
+      .upsert(chunks.map((chunk, i) => ({ ...chunk, ...vectors[i] })),
+        { onConflict: "id", ignoreDuplicates: true })
+      .select("id");
+    if (error) throw error;
+    return data?.length ?? 0;
   }
 
-  return rows.length;
+  // A plain upsert can resurrect deleted records or erase edits made during
+  // inference. Only patch vectors for the exact revision we read.
+  const batchSize = 5;
+  for (let i = 0; i < existing.length; i += batchSize) {
+    await Promise.all(existing.slice(i, i + batchSize).map(async (chunk, offset) => {
+      if (!chunk.updated_at) throw new Error("Chunk revision missing. Refresh and retry.");
+      const { data, error } = await supabase.from("resume_chunks")
+        .update(vectors[i + offset])
+        .eq("id", chunk.id)
+        .eq("updated_at", chunk.updated_at)
+        .select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Resume changed during reindexing. Refresh and retry.");
+    }));
+  }
+  return existing.length;
 }
 
 export async function searchResumeChunks(queryEmbedding: number[], matchCount = 6) {

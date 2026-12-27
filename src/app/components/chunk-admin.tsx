@@ -393,9 +393,8 @@ export function ChunkAdmin() {
             ) : null}
 
             <p className="mt-3 text-[11px] leading-4 text-[#94a3b8]">
-              Saves compute a new 384-dim embedding via Supabase gte-small and upsert to Supabase
-              pgvector. Edits to ids that also exist in <code>resume-chunks.ts</code> get overwritten on
-              reindex.
+              Saving updates the embedding with Supabase gte-small. Reindexing preserves your
+              edits. Only save information you want recruiters to see in matches and chat.
             </p>
           </form>
         </aside>
@@ -483,7 +482,7 @@ function PdfUploadPanel({
 
   const helperText =
     activeTab === "resume"
-      ? "Matching ignores case and extra spaces. Reworded or outdated claims can remain, so review the saved chunks after each upload."
+      ? "Import skips repeated bullets and common wording variants. Review the saved chunks for outdated claims or remaining overlap."
       : "Parses your LinkedIn profile PDF export (Profile → More → Save to PDF). Same chunking + embedding pipeline.";
 
   return (

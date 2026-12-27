@@ -1,7 +1,19 @@
 import { createHash } from "node:crypto";
 
 function normalize(text: string) {
-  return text.normalize("NFC").replace(/\s+/g, " ").trim().toLowerCase();
+  // Only collapse equivalent wording. Keep metrics, scope, technologies,
+  // negations and word order so separate achievements survive import.
+  return text.normalize("NFC").toLowerCase()
+    .replace(/\s+/g, " ").trim()
+    .replace(/[.;]$/, "")
+    .replace(/\bspring[- ]?boot\b/g, "spring boot")
+    .replace(/\bnext\.?js\b/g, "next.js")
+    .replace(/^i /, "")
+    .replace(/^(built|developed|implemented|created) /, "built ")
+    .replace(/^(reduced|cut|decreased|lowered|slashed) /, "reduced ")
+    .replace(/^(increased|raised|boosted) /, "increased ")
+    .replace(/\b(largest contentful paint)\b(?: \(lcp\))?/g, "lcp")
+    .replace(/(\d) percent\b/g, "$1%");
 }
 
 // Keep individual achievements stable when another PDF reorders the bullets.

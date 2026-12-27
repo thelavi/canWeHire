@@ -46,6 +46,15 @@ const skillLexicon = [
   "nextjs",
   "node",
   "nestjs",
+  "spring boot",
+  "spring mvc",
+  "spring security",
+  "hibernate",
+  "jpa",
+  "microservices",
+  "maven",
+  "gradle",
+  "junit",
   "express",
   // Styling
   "tailwind",
@@ -320,7 +329,7 @@ export function extractCandidateName(text: string): string | null {
 }
 
 export function extractSkills(text: string) {
-  const lowerText = text.toLowerCase();
+  const lowerText = text.toLowerCase().replace(/\bspring[-\s]*boot\b/g, "spring boot");
 
   return skillLexicon
     .filter((skill) => {
@@ -492,6 +501,11 @@ function hashToken(token: string) {
 
 function titleCase(text: string) {
   const displayNames: Record<string, string> = {
+    "spring boot": "Spring Boot",
+    "spring mvc": "Spring MVC",
+    "spring security": "Spring Security",
+    jpa: "JPA",
+    junit: "JUnit",
     ai: "AI",
     api: "API",
     aria: "ARIA",

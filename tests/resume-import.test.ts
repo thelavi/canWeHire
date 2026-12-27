@@ -23,3 +23,11 @@ it("keeps long text and short trailing fragments", () => {
   const text = "Next.js ".repeat(225) + "SQL";
   expect(resumeSegments(text).join(" ")).toBe(text);
 });
+
+it("skips wording variants without dropping new metrics or technologies", () => {
+  const old = parse("Reduced LCP by 61% • Built Spring Boot services");
+  const added = newResumeChunks(parse(
+    "I cut largest contentful paint (LCP) by 61 percent. • Developed Spring-Boot services • Reduced LCP by 40% • Built Spring Boot services with Kafka",
+  ), old);
+  expect(added.map(c => c.content)).toEqual(["Reduced LCP by 40%", "Built Spring Boot services with Kafka"]);
+});

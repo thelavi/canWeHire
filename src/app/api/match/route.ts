@@ -5,12 +5,11 @@ import {
   extractSkills,
   parseResumeSections,
 } from "@/lib/matching";
+import { loadResumeKnowledge } from "@/lib/resume-knowledge";
 import { resumeTextForMatching } from "@/data/resume-chunks";
 import { createLocalEmbedding, createLocalEmbeddings, getEmbeddingModelName } from "@/lib/local-embeddings";
 import {
-  isSupabaseVectorStoreConfigured,
   matchesToSections,
-  listResumeChunks,
   searchResumeChunks,
 } from "@/lib/supabase-vector-store";
 import { checkRateLimit, getClientKey } from "@/lib/rate-limit";
@@ -71,19 +70,22 @@ export async function POST(request: Request) {
       );
     }
 
-    const resumeSections = parseResumeSections(resumeText ?? resumeTextForMatching);
+    const knowledge = resumeText
+      ? { sections: parseResumeSections(resumeText), stored: false }
+      : await loadResumeKnowledge().catch(() => null);
+    if (!knowledge) {
+      return NextResponse.json({ error: "Saved resume unavailable. Retry or upload a resume." }, { status: 503 });
+    }
+    const resumeSections = knowledge.sections;
 
     try {
       const jobEmbedding = await createLocalEmbedding(jobDescription);
 
-      if (!resumeText && isSupabaseVectorStoreConfigured()) {
+      if (knowledge.stored) {
         try {
           const matches = await searchResumeChunks(jobEmbedding);
           if (matches?.length) {
-            const indexedChunks = await listResumeChunks();
-            const indexedResume = indexedChunks.map((chunk) =>
-              [chunk.title, chunk.content, ...chunk.tags].join(" "),
-            ).join("\n");
+            const indexedResume = resumeSections.map(section => section.text).join("\n");
             return NextResponse.json(
               buildVectorStoreResult(jobDescription, matchesToSections(matches), indexedResume),
             );
@@ -96,7 +98,7 @@ export async function POST(request: Request) {
 
       const sectionEmbeddings = await createLocalEmbeddings(
         resumeSections.map((section) => section.text),
-        { cache: resumeText === undefined },
+        { cache: !resumeText && !knowledge.stored },
       );
       return NextResponse.json(
         buildResult(
@@ -158,6 +160,11 @@ function formatList(items: string[]) {
 
 function formatSkill(skill: string) {
   const displayNames: Record<string, string> = {
+    "spring boot": "Spring Boot",
+    "spring mvc": "Spring MVC",
+    "spring security": "Spring Security",
+    jpa: "JPA",
+    junit: "JUnit",
     ai: "AI",
     api: "API",
     css: "CSS",

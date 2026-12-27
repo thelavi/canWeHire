@@ -82,11 +82,11 @@ This app does not use the paid Hugging Face Inference API or an OpenAI API key.
 5. Merge and deploy the updated application. Sign in to `/admin` and click
    **Reindex resume** to generate new vectors. Existing resume chunks and
    edits are preserved; if the table is empty, the demo resume is seeded.
-   Do not reindex while editing the resume knowledge base. If reindexing fails,
-   retry after resolving the embedding function error; the old vectors are
-   retained until successful generation.
+   Reindexing checks each row revision before writing vectors. A conflicting
+   edit or interrupted write can leave a partial index. Retry after resolving
+   the conflict. Search ignores mixed-model indexes.
 6. Verify that the public matcher shows `supabase/gte-small-chunked-v1
-   embeddings + Supabase pgvector` for the unchanged demo resume.
+   embeddings + Supabase pgvector` for the saved profile.
    Upload/edit a custom resume and verify that the direct semantic matching
    path uses the provided content. In the Supabase SQL Editor, you can verify
    the model tags with a read-only query:
@@ -107,8 +107,15 @@ separate development Supabase project to avoid operating on production data.
 
 ## Failure behaviour
 
-- An unavailable or stale vector index triggers direct semantic matching
-  using the public demo resume instead.
+- The dashboard, default matching and recruiter chat use the stored resume.
+  Only publish content suitable for recruiters. Chat sends selected profile
+  text to Groq. The dashboard receives a skill summary and section count.
+- A stale vector index triggers direct matching against stored sections.
+  When the configured profile cannot be read, default matching and chat
+  return 503. Custom resumes work independently of the saved profile.
+  Without a configured database the app uses the demo profile.
+- Resume imports skip repeated bullets and common wording variants. Different
+  metrics and new details are preserved. Review other paraphrases manually.
 - Missing credentials, unavailable inference, timeouts or exhausted quota
   trigger a labelled keyword-only estimate with low confidence.
 - Admin indexing/upload requires an authenticated admin. A failed inference
