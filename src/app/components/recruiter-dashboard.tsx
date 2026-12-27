@@ -106,7 +106,7 @@ export function RecruiterDashboard({ profile }: {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f8fb] text-[#18202f]">
+    <main className="warm-dashboard min-h-screen bg-[#f5ede3] text-[#3b2118]">
       <div className="border-b border-[#dfe4ec] bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <div>
