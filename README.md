@@ -130,7 +130,6 @@ separate development Supabase project to avoid operating on production data.
 - Admin indexing/upload requires an authenticated admin. A failed inference
   does not delete the existing resume knowledge base.
 - Groq recruiter chat uses the existing Groq API key, subject to its account limits.
-  The current chat/classification model is `openai/gpt-oss-120b` on Groq.
   No key is required for keyword-only matching. Chat sends its context to
   the configured LLM provider; don't submit private resumes without permission.
 

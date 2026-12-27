@@ -22,12 +22,12 @@ type Suggested = {
 
 const SUGGESTED_KEYS: Suggested[] = [
   { key: "grok_api_key", description: "Groq API key for recruiter chat and email classification" },
-  { key: "google_oauth_client_id", description: "Google OAuth client ID", isSecret: false },
-  { key: "google_oauth_client_secret", description: "Google OAuth client secret" },
-  { key: "gmail_sync_query", description: "Gmail search query for sync", isSecret: false },
 ];
 
+const HIDDEN_KEYS = new Set(["google_oauth_client_id", "google_oauth_client_secret", "gmail_sync_query"]);
+
 export function SettingsClient({ initialKeys }: { initialKeys: ConfigKeyRow[] }) {
+  const visibleKeys = initialKeys.filter((row) => !HIDDEN_KEYS.has(row.key));
   const [, startTransition] = useTransition();
   const [editing, setEditing] = useState<{ key: string; value: string; description: string; isSecret: boolean } | null>(
     null,
@@ -108,7 +108,7 @@ export function SettingsClient({ initialKeys }: { initialKeys: ConfigKeyRow[] })
     });
   }
 
-  const existingKeys = new Set(initialKeys.map((k) => k.key));
+  const existingKeys = new Set(visibleKeys.map((k) => k.key));
   const missingSuggested = SUGGESTED_KEYS.filter((s) => !existingKeys.has(s.key));
 
   return (
@@ -136,11 +136,11 @@ export function SettingsClient({ initialKeys }: { initialKeys: ConfigKeyRow[] })
           </button>
         </header>
 
-        {initialKeys.length === 0 ? (
+        {visibleKeys.length === 0 ? (
           <p className="px-4 py-6 text-sm text-[#64748b]">No keys yet. Add one below.</p>
         ) : (
           <ul className="divide-y divide-[#eef0f4]">
-            {initialKeys.map((row) => {
+            {visibleKeys.map((row) => {
               const plain = revealed[row.key];
               return (
                 <li key={row.key} className="grid gap-1 px-4 py-3">
