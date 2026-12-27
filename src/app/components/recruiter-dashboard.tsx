@@ -358,7 +358,10 @@ function ScorePanel({
             Semantic similarity of the strongest resume sections, plus a skill-coverage adjustment.
           </p>
           <p className="mt-2">
-            {result.matchedSkills.length} matched skill{result.matchedSkills.length === 1 ? "" : "s"}
+            Skill coverage: {result.matchedSkills.length} matched skill{result.matchedSkills.length === 1 ? "" : "s"}
+            {result.matchedSkills.length + result.missingSignals.length > 0
+              ? ` of ${result.matchedSkills.length + result.missingSignals.length} detected requirement${result.matchedSkills.length + result.missingSignals.length === 1 ? "" : "s"}`
+              : ""}
             {result.missingSignals.length ? ` · ${result.missingSignals.length} skill${result.missingSignals.length === 1 ? "" : "s"} to validate` : " · no missing skill signals"}
           </p>
         </div>

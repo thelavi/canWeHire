@@ -249,14 +249,6 @@ export function TrackerClient({
                         >
                           {badge.label}
                         </span>
-                        {app.source_email_id ? (
-                          <span
-                            className="rounded bg-[#dcfce7] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#166534]"
-                            title="Discovered via Gmail sync"
-                          >
-                            Gmail
-                          </span>
-                        ) : null}
                       </div>
                     </div>
                     {app.referrer_name ? (

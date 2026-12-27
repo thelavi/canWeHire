@@ -31,7 +31,7 @@ export async function GET() {
     const client = new Groq({ apiKey });
     const start = Date.now();
     const response = await client.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      model: "openai/gpt-oss-120b",
       max_tokens: 8,
       messages: [{ role: "user", content: "Reply with the single word: pong" }],
     });
@@ -41,7 +41,7 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       keyName: foundUnder,
-      model: "llama-3.1-8b-instant",
+      model: "openai/gpt-oss-120b",
       elapsedMs,
       response: text.trim(),
       usage: response.usage,
