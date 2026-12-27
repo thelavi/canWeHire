@@ -6,7 +6,7 @@ import type {
 } from "@/lib/applications-store";
 import type { GmailParsedMessage } from "@/lib/gmail";
 
-const MODEL = "llama-3.1-8b-instant";
+const MODEL = "llama-3.3-70b-versatile";
 const BATCH_SIZE = 10;
 
 export type ClassifiedEmail = {

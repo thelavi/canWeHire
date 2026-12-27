@@ -147,7 +147,9 @@ export async function POST(request: Request) {
     const client = new Groq({ apiKey });
 
     const stream = await client.chat.completions.create({
-      model: "llama-3.1-8b-instant",
+      // Groq retired/limited the previous 8B model for this key. Keep the
+      // provider the same, but use a currently supported production model.
+      model: "llama-3.3-70b-versatile",
       stream: true,
       max_tokens: 512,
       messages: [
