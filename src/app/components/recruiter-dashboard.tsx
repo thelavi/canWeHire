@@ -351,6 +351,18 @@ function ScorePanel({
       <p className="mt-5 text-sm leading-6 text-[#475569]">
         {result?.summary ?? "Paste a JD, confirm resume parsing, then run semantic matching."}
       </p>
+      {result ? (
+        <div className="mt-4 rounded-md border border-[#e1e7f0] bg-[#f8fafc] p-3 text-xs text-[#475569]">
+          <p className="font-semibold text-[#111827]">How this score was calculated</p>
+          <p className="mt-1">
+            Semantic similarity of the strongest resume sections, plus a skill-coverage adjustment.
+          </p>
+          <p className="mt-2">
+            {result.matchedSkills.length} matched skill{result.matchedSkills.length === 1 ? "" : "s"}
+            {result.missingSignals.length ? ` · ${result.missingSignals.length} skill${result.missingSignals.length === 1 ? "" : "s"} to validate` : " · no missing skill signals"}
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -400,7 +412,12 @@ function SemanticMatchingPanel({
               className="rounded-md border border-[#e1e7f0] bg-[#fbfcfe] p-3"
             >
               <div className="flex items-center justify-between gap-3">
-                <h4 className="text-sm font-semibold text-[#111827]">{section.title}</h4>
+                <div>
+                  <h4 className="text-sm font-semibold text-[#111827]">{section.title || "Resume evidence"}</h4>
+                  <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-[#94a3b8]">
+                    Lavi Sharma · saved resume
+                  </p>
+                </div>
                 <span className="text-xs font-semibold text-[#176b5d]">{section.score}%</span>
               </div>
               <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#64748b]">{section.text}</p>
