@@ -22,6 +22,25 @@ type ChatMessage = {
   content: string;
 };
 
+function renderChatContent(content: string) {
+  return content.split("\n").map((line, index) => {
+    const isBullet = line.trim().startsWith("-");
+    const text = isBullet ? line.trim().replace(/^-\s*/, "") : line;
+    const parts = text.split(/(\*\*[^*]+\*\*)/g).map((part, partIndex) =>
+      part.startsWith("**") && part.endsWith("**")
+        ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
+        : part,
+    );
+    return (
+      <span key={index}>
+        {isBullet ? <span className="mr-1">•</span> : null}
+        {parts}
+        {index < content.split("\n").length - 1 ? <br /> : null}
+      </span>
+    );
+  });
+}
+
 export function RecruiterDashboard({ profile }: {
   profile: { count: number; skills: string[]; stored: boolean } | null;
 }) {
@@ -579,7 +598,7 @@ function RecruiterChat({
                 : "ml-auto max-w-[92%] rounded-md bg-[#176b5d] p-3 text-sm leading-6 text-white"
             }
           >
-            {message.content || (
+            {message.content ? (message.role === "assistant" ? renderChatContent(message.content) : message.content) : (
               <span className="inline-flex items-center gap-1 text-[#94a3b8]">
                 <span className="animate-pulse">●</span>
                 <span className="animate-pulse delay-75">●</span>
