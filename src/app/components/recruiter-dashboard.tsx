@@ -326,7 +326,7 @@ function ScorePanel({
         <div>
           <h2 className="text-sm font-semibold text-[#111827]">Match score</h2>
           <p className="mt-1 text-xs text-[#64748b]">
-            {result?.model ?? "Awaiting semantic match"}
+            {result ? "Resume evidence and skills analysis" : "Awaiting semantic match"}
           </p>
         </div>
         <span className="rounded-md border border-[#d8dee8] px-2.5 py-1 text-xs font-semibold text-[#475569]">
