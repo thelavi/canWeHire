@@ -149,7 +149,7 @@ export async function POST(request: Request) {
     const stream = await client.chat.completions.create({
       // Groq retired/limited the previous 8B model for this key. Keep the
       // provider the same, but use a currently supported production model.
-      model: "openai/gpt-oss-120b",
+      model: "llama-3.3-70b-versatile",
       stream: true,
       max_tokens: 512,
       messages: [
