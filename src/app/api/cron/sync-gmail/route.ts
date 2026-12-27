@@ -1,6 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
-import { runGmailSync } from "@/lib/sync-engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +9,11 @@ export const maxDuration = 300; // 5 min, enough for handful of users
  * Triggered by Vercel cron (or any HTTPS scheduler) with bearer auth.
  */
 export async function GET(request: Request) {
+  return NextResponse.json(
+    { ok: false, error: "Gmail sync is disabled for this product." },
+    { status: 410 },
+  );
+  /*
   const auth = request.headers.get("authorization") ?? "";
   const expected = `Bearer ${process.env.CRON_SECRET ?? ""}`;
   if (!process.env.CRON_SECRET || auth !== expected) {
@@ -54,4 +57,5 @@ export async function GET(request: Request) {
     elapsedMs: Date.now() - start,
     results,
   });
+  */
 }

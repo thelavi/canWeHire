@@ -85,7 +85,7 @@ This app does not use the paid Hugging Face Inference API or an OpenAI API key.
    | `SUPABASE_SERVICE_ROLE_KEY` | Existing server-side Supabase service-role key |
    | `EMBEDDING_FUNCTION_SECRET` | Same secret set on the Supabase Edge Function |
 
-   Keep your existing NextAuth, configuration encryption, Gmail and Groq
+   Keep your existing NextAuth, configuration encryption, and Groq
    settings. Do not prefix server-side values with `NEXT_PUBLIC_`. The old
    `HUGGINGFACE_API_KEY` / admin `huggingface_api_key` setting is no longer used.
 5. Merge and deploy the updated application. Sign in to `/admin` and click
