@@ -22,3 +22,52 @@ button,
 textarea {
   font: inherit;
 }
+
+/* Warm editorial recruiter workspace theme. */
+.warm-dashboard {
+  background: #f5ede3 !important;
+  color: #3b2118 !important;
+}
+
+.warm-dashboard section,
+.warm-dashboard article {
+  background: #fffaf3 !important;
+  border-color: #ddc8b3 !important;
+  box-shadow: 0 8px 24px rgba(91, 52, 35, 0.07) !important;
+  animation: warm-rise 420ms ease both;
+}
+
+.warm-dashboard input,
+.warm-dashboard textarea {
+  background: #fffdf9 !important;
+  color: #3b2118 !important;
+  border-color: #d6bda6 !important;
+}
+
+.warm-dashboard button[type="submit"] {
+  background: #a95732 !important;
+}
+
+.warm-dashboard button[type="submit"]:hover {
+  background: #884126 !important;
+  transform: translateY(-1px);
+}
+
+.warm-dashboard .bg-\[\#176b5d\] {
+  background: #a95732 !important;
+}
+
+.warm-dashboard .text-\[\#176b5d\] {
+  color: #8d482b !important;
+}
+
+@keyframes warm-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .warm-dashboard section,
+  .warm-dashboard article { animation: none; }
+  .warm-dashboard button { transition: none !important; transform: none !important; }
+}

@@ -22,6 +22,25 @@ type ChatMessage = {
   content: string;
 };
 
+function renderChatContent(content: string) {
+  return content.split("\n").map((line, index) => {
+    const isBullet = line.trim().startsWith("-");
+    const text = isBullet ? line.trim().replace(/^-\s*/, "") : line;
+    const parts = text.split(/(\*\*[^*]+\*\*)/g).map((part, partIndex) =>
+      part.startsWith("**") && part.endsWith("**")
+        ? <strong key={partIndex}>{part.slice(2, -2)}</strong>
+        : part,
+    );
+    return (
+      <span key={index}>
+        {isBullet ? <span className="mr-1">•</span> : null}
+        {parts}
+        {index < content.split("\n").length - 1 ? <br /> : null}
+      </span>
+    );
+  });
+}
+
 export function RecruiterDashboard({ profile }: {
   profile: { count: number; skills: string[]; stored: boolean } | null;
 }) {
@@ -87,7 +106,7 @@ export function RecruiterDashboard({ profile }: {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f8fb] text-[#18202f]">
+    <main className="warm-dashboard min-h-screen bg-[#f5ede3] text-[#3b2118]">
       <div className="border-b border-[#dfe4ec] bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <div>
@@ -332,6 +351,18 @@ function ScorePanel({
       <p className="mt-5 text-sm leading-6 text-[#475569]">
         {result?.summary ?? "Paste a JD, confirm resume parsing, then run semantic matching."}
       </p>
+      {result ? (
+        <div className="mt-4 rounded-md border border-[#e1e7f0] bg-[#f8fafc] p-3 text-xs text-[#475569]">
+          <p className="font-semibold text-[#111827]">How this score was calculated</p>
+          <p className="mt-1">
+            Semantic similarity of the strongest resume sections, plus a skill-coverage adjustment.
+          </p>
+          <p className="mt-2">
+            {result.matchedSkills.length} matched skill{result.matchedSkills.length === 1 ? "" : "s"}
+            {result.missingSignals.length ? ` · ${result.missingSignals.length} skill${result.missingSignals.length === 1 ? "" : "s"} to validate` : " · no missing skill signals"}
+          </p>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -381,7 +412,12 @@ function SemanticMatchingPanel({
               className="rounded-md border border-[#e1e7f0] bg-[#fbfcfe] p-3"
             >
               <div className="flex items-center justify-between gap-3">
-                <h4 className="text-sm font-semibold text-[#111827]">{section.title}</h4>
+                <div>
+                  <h4 className="text-sm font-semibold text-[#111827]">{section.title || "Resume evidence"}</h4>
+                  <p className="mt-0.5 text-[11px] font-medium uppercase tracking-wide text-[#94a3b8]">
+                    Lavi Sharma · saved resume
+                  </p>
+                </div>
                 <span className="text-xs font-semibold text-[#176b5d]">{section.score}%</span>
               </div>
               <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#64748b]">{section.text}</p>
@@ -579,7 +615,7 @@ function RecruiterChat({
                 : "ml-auto max-w-[92%] rounded-md bg-[#176b5d] p-3 text-sm leading-6 text-white"
             }
           >
-            {message.content || (
+            {message.content ? (message.role === "assistant" ? renderChatContent(message.content) : message.content) : (
               <span className="inline-flex items-center gap-1 text-[#94a3b8]">
                 <span className="animate-pulse">●</span>
                 <span className="animate-pulse delay-75">●</span>
