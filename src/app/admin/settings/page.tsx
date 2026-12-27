@@ -13,7 +13,9 @@ export default async function AdminSettingsPage() {
       <header>
         <h1 className="text-2xl font-semibold text-[#111827]">Settings</h1>
         <p className="mt-1 text-sm text-[#64748b]">
-          API keys and OAuth credentials. Encrypted at rest. Values revealed on demand.
+          Manage Groq (grok_api_key), Google OAuth and Gmail sync here. Stored values are encrypted.
+          Manage EMBEDDING_FUNCTION_SECRET in both Vercel and Supabase Edge Function Secrets.
+          This version no longer uses huggingface_api_key.
         </p>
       </header>
       <SettingsClient initialKeys={keys} />

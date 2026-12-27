@@ -142,7 +142,7 @@ export async function listResumeChunks(): Promise<ResumeChunkRow[]> {
 
 // Generate all embeddings before committing rows; existing rows remain intact
 // when a model invocation fails partway through a PDF upload.
-export async function upsertResumeChunks(chunks: ChunkInput[]): Promise<ResumeChunkRow[]> {
+export async function upsertResumeChunks(chunks: ChunkInput[], options: { ignoreDuplicates?: boolean } = {}): Promise<ResumeChunkRow[]> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Supabase not configured.");
   if (!chunks.length || chunks.some((chunk) => !chunk.id || !chunk.title || !chunk.content)) {
@@ -161,7 +161,7 @@ export async function upsertResumeChunks(chunks: ChunkInput[]): Promise<ResumeCh
     updated_at: new Date().toISOString(),
   }));
   const { data, error } = await supabase.from("resume_chunks")
-    .upsert(rows, { onConflict: "id" })
+    .upsert(rows, { onConflict: "id", ...options })
     .select("id, title, content, source, tags, updated_at");
   if (error) throw error;
   return (data ?? []) as ResumeChunkRow[];

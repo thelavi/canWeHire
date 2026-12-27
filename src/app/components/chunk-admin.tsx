@@ -164,7 +164,7 @@ export function ChunkAdmin() {
 
     const result = await response.json();
     if (!response.ok) throw new Error(result.error ?? "Upload failed.");
-    return result as { indexed: number; idPrefix: string; chunks: Array<{ id: string; title: string }> };
+    return result as UploadResult;
   }
 
   async function reindexResume() {
@@ -393,7 +393,7 @@ export function ChunkAdmin() {
             ) : null}
 
             <p className="mt-3 text-[11px] leading-4 text-[#94a3b8]">
-              Saves compute a new 384-dim embedding via Xenova/all-MiniLM-L6-v2 and upsert to Supabase
+              Saves compute a new 384-dim embedding via Supabase gte-small and upsert to Supabase
               pgvector. Edits to ids that also exist in <code>resume-chunks.ts</code> get overwritten on
               reindex.
             </p>
@@ -406,6 +406,7 @@ export function ChunkAdmin() {
 
 type UploadResult = {
   indexed: number;
+  skipped: number;
   idPrefix: string;
   chunks: Array<{ id: string; title: string }>;
 };
@@ -461,11 +462,13 @@ function PdfUploadPanel({
         kind: activeTab,
         idPrefix: lockedPrefix,
         extraTags,
-        replace: true,
+        replace: activeTab === "linkedin",
       });
       setLastResult(result);
       setStatusMessage(
-        `Indexed ${result.indexed} chunk${result.indexed === 1 ? "" : "s"} under id prefix "${result.idPrefix}". Prior chunks with this prefix replaced.`,
+        activeTab === "resume"
+          ? `Added ${result.indexed} new chunks. Skipped ${result.skipped} duplicates.`
+          : `Replaced LinkedIn content with ${result.indexed} chunks.`,
       );
       setFile(null);
       await onUploaded();
@@ -480,7 +483,7 @@ function PdfUploadPanel({
 
   const helperText =
     activeTab === "resume"
-      ? "Parses your resume PDF, splits it into ~900-char chunks, embeds each via Xenova/all-MiniLM-L6-v2, and upserts to Supabase pgvector."
+      ? "Matching ignores case and extra spaces. Reworded or outdated claims can remain, so review the saved chunks after each upload."
       : "Parses your LinkedIn profile PDF export (Profile → More → Save to PDF). Same chunking + embedding pipeline.";
 
   return (
@@ -526,9 +529,10 @@ function PdfUploadPanel({
             PDF file (max 8 MB)
           </span>
           <input
+            key={activeTab}
             type="file"
             accept="application/pdf,.pdf"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            onChange={(event) => { setFile(event.target.files?.[0] ?? null); event.target.value = ""; }}
             className="cursor-pointer rounded-md border border-dashed border-[#cfd7e3] bg-[#fbfcfe] px-3 py-3 text-sm file:mr-3 file:rounded-md file:border file:border-[#cfd7e3] file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#475569]"
           />
           {file ? (
@@ -558,8 +562,9 @@ function PdfUploadPanel({
             {lockedPrefix}
           </code>
           <span>
-            · Re-uploading replaces all existing <code className="font-mono">{lockedPrefix}-*</code>
-            {" "}chunks. No duplicates.
+            {activeTab === "resume"
+              ? "Each PDF adds new content to one shared resume. Existing chunks stay intact."
+              : "Re-uploading replaces the previous LinkedIn import."}
           </span>
         </div>
 
