@@ -129,12 +129,6 @@ export function RecruiterDashboard({ profile }: {
                 Use default resume
               </button>
             ) : null}
-            <a
-              href="/demo/tracker"
-              className="rounded-md border border-[#176b5d] bg-white px-3 py-1.5 text-sm font-semibold text-[#176b5d] transition hover:bg-[#176b5d] hover:text-white"
-            >
-              View tracker demo →
-            </a>
           </div>
         </div>
       </div>
