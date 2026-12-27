@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import {
   buildResult,
+  buildKeywordResult,
   extractSkills,
   parseResumeSections,
 } from "@/lib/matching";
+import { loadResumeKnowledge } from "@/lib/resume-knowledge";
 import { resumeTextForMatching } from "@/data/resume-chunks";
 import { createLocalEmbedding, createLocalEmbeddings, getEmbeddingModelName } from "@/lib/local-embeddings";
 import {
-  isSupabaseVectorStoreConfigured,
   matchesToSections,
   searchResumeChunks,
 } from "@/lib/supabase-vector-store";
@@ -41,15 +42,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = (await request.json()) as {
-      jobDescription?: string;
-      resumeText?: string;
-    };
-
-    const jobDescription = (body.jobDescription?.trim() ?? "").slice(0, MAX_JD_CHARS);
-    const resumeText = body.resumeText
-      ? body.resumeText.slice(0, MAX_RESUME_CHARS)
-      : undefined;
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON." }, { status: 400 });
+    }
+    if (!body || typeof body !== "object" ||
+        !("jobDescription" in body) || typeof body.jobDescription !== "string" ||
+        ("resumeText" in body && typeof body.resumeText !== "string")) {
+      return NextResponse.json({ error: "Invalid match inputs." }, { status: 400 });
+    }
+    const jobDescription = body.jobDescription.trim().slice(0, MAX_JD_CHARS);
+    const providedResume = "resumeText" in body ? body.resumeText as string : undefined;
+    if (providedResume !== undefined && !providedResume.trim()) {
+      return NextResponse.json({ error: "Provide a resume before scoring." }, { status: 400 });
+    }
+    // Older clients sent the entire unchanged demo resume with every request.
+    const resumeText = providedResume === resumeTextForMatching
+      ? undefined
+      : providedResume?.slice(0, MAX_RESUME_CHARS);
 
     if (jobDescription.length < 80) {
       return NextResponse.json(
@@ -58,55 +70,72 @@ export async function POST(request: Request) {
       );
     }
 
-    const jobEmbedding = await createLocalEmbedding(jobDescription);
-
-    if (!resumeText && isSupabaseVectorStoreConfigured()) {
-      const matches = await searchResumeChunks(jobEmbedding);
-
-      if (matches?.length) {
-        return NextResponse.json(
-          buildVectorStoreResult(jobDescription, matchesToSections(matches)),
-        );
-      }
+    const knowledge = resumeText
+      ? { sections: parseResumeSections(resumeText), stored: false }
+      : await loadResumeKnowledge().catch(() => null);
+    if (!knowledge) {
+      return NextResponse.json({ error: "Saved resume unavailable. Retry or upload a resume." }, { status: 503 });
     }
+    const resumeSections = knowledge.sections;
 
-    const resumeSections = parseResumeSections(resumeText ?? resumeTextForMatching);
-    const sectionEmbeddings = await createLocalEmbeddings(
-      resumeSections.map((section) => section.text),
-    );
+    try {
+      const jobEmbedding = await createLocalEmbedding(jobDescription);
 
-    return NextResponse.json(
-      buildResult(
-        jobDescription,
-        resumeSections,
-        jobEmbedding,
-        sectionEmbeddings,
-        `${getEmbeddingModelName()} local embeddings`,
-      ),
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to score this role.";
-    return NextResponse.json({ error: message }, { status: 500 });
+      if (knowledge.stored) {
+        try {
+          const matches = await searchResumeChunks(jobEmbedding);
+          if (matches?.length) {
+            const indexedResume = resumeSections.map(section => section.text).join("\n");
+            return NextResponse.json(
+              buildVectorStoreResult(jobDescription, matchesToSections(matches), indexedResume),
+            );
+          }
+        } catch {
+          // Missing migration, paused database, or stale index: match directly.
+          console.warn("Indexed resume search unavailable; using in-process ranking");
+        }
+      }
+
+      const sectionEmbeddings = await createLocalEmbeddings(
+        resumeSections.map((section) => section.text),
+        { cache: !resumeText && !knowledge.stored },
+      );
+      return NextResponse.json(
+        buildResult(
+          jobDescription,
+          resumeSections,
+          jobEmbedding,
+          sectionEmbeddings,
+          `${getEmbeddingModelName()} embeddings + cosine similarity`,
+        ),
+      );
+    } catch {
+      console.warn("Semantic inference unavailable; using keyword fallback");
+      return NextResponse.json(buildKeywordResult(jobDescription, resumeSections));
+    }
+  } catch {
+    return NextResponse.json({ error: "Unable to score this role." }, { status: 500 });
   }
 }
 
 function buildVectorStoreResult(
   jobDescription: string,
   sections: Array<{ title: string; text: string; score: number }>,
+  fullResumeText: string,
 ) {
-  const resumeSkills = extractSkills(sections.map((section) => section.text).join(" "));
+  const resumeSkills = extractSkills(fullResumeText);
   const jobSkills = extractSkills(jobDescription);
   const matchedSkills = jobSkills.filter((skill) => resumeSkills.includes(skill));
   const missingSignals = jobSkills
     .filter((skill) => !resumeSkills.includes(skill))
     .slice(0, 6)
     .map(formatSkill);
-  const weightedScore = Math.round(
-    sections.slice(0, 3).reduce((sum, section, index) => {
-      const weights = [0.5, 0.3, 0.2];
-      return sum + section.score * weights[index];
-    }, 0),
-  );
+  const topSections = sections.slice(0, 3);
+  const weights = [0.5, 0.3, 0.2].slice(0, topSections.length);
+  const sumWeights = weights.reduce((sum, weight) => sum + weight, 0);
+  const weightedScore = Math.round(topSections.reduce(
+    (sum, section, index) => sum + section.score * weights[index] / sumWeights, 0,
+  ));
   const skillBoost = jobSkills.length ? Math.round((matchedSkills.length / jobSkills.length) * 12) : 4;
   const score = Math.max(1, Math.min(99, weightedScore + skillBoost));
   const confidence = score >= 78 ? "High" : score >= 58 ? "Medium" : "Low";
@@ -114,7 +143,7 @@ function buildVectorStoreResult(
   return {
     score,
     confidence,
-    model: `${getEmbeddingModelName()} local embeddings + Supabase pgvector`,
+    model: `${getEmbeddingModelName()} embeddings + Supabase pgvector`,
     summary:
       score >= 78
         ? `Strong fit. Supabase pgvector returned high-similarity resume evidence for ${formatList(matchedSkills)}.`
@@ -131,6 +160,11 @@ function formatList(items: string[]) {
 
 function formatSkill(skill: string) {
   const displayNames: Record<string, string> = {
+    "spring boot": "Spring Boot",
+    "spring mvc": "Spring MVC",
+    "spring security": "Spring Security",
+    jpa: "JPA",
+    junit: "JUnit",
     ai: "AI",
     api: "API",
     css: "CSS",

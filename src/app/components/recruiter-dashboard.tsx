@@ -7,7 +7,6 @@ import {
   parseResumeSections,
   type MatchResult,
 } from "@/lib/matching";
-import { resumeTextForMatching } from "@/data/resume-chunks";
 import { ResumeUploadModal } from "./resume-upload-modal";
 
 type UploadedSource = {
@@ -23,11 +22,11 @@ type ChatMessage = {
   content: string;
 };
 
-const starterResume = resumeTextForMatching;
-
-export function RecruiterDashboard() {
+export function RecruiterDashboard({ profile }: {
+  profile: { count: number; skills: string[]; stored: boolean } | null;
+}) {
   const [jobDescription, setJobDescription] = useState("");
-  const [resumeText, setResumeText] = useState(starterResume);
+  const [resumeText, setResumeText] = useState("");
   const [result, setResult] = useState<MatchResult | null>(null);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -40,16 +39,18 @@ export function RecruiterDashboard() {
     setResult(null);
   }
 
-  function resetToDemoResume() {
-    setResumeText(starterResume);
+  function resetToDefaultResume() {
+    setResumeText("");
     setUploadedSources([]);
     setResult(null);
   }
 
-  const parsedResume = useMemo(() => parseResumeSections(resumeText), [resumeText]);
+  const parsedResume = useMemo(
+    () => resumeText.trim() ? parseResumeSections(resumeText) : [], [resumeText],
+  );
   const resumeSkills = useMemo(() => extractSkills(resumeText), [resumeText]);
   const jobSkills = useMemo(() => extractSkills(jobDescription), [jobDescription]);
-  const isCustomResume = uploadedSources.length > 0;
+  const isCustomResume = Boolean(resumeText.trim());
   const candidateName = useMemo(
     () => (isCustomResume ? extractCandidateName(resumeText) ?? "the candidate" : "Lavi"),
     [isCustomResume, resumeText],
@@ -61,13 +62,14 @@ export function RecruiterDashboard() {
 
   async function scoreRole() {
     setError("");
+    setResult(null);
     setIsLoading(true);
 
     try {
       const response = await fetch("/api/match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription, resumeText }),
+        body: JSON.stringify({ jobDescription, ...(isCustomResume ? { resumeText } : {}) }),
       });
 
       const payload = await response.json();
@@ -98,29 +100,33 @@ export function RecruiterDashboard() {
           </div>
           <div className="flex flex-wrap items-center gap-3 text-sm text-[#475569]">
             <StatusPill label={`${wordCount} JD words`} />
-            <StatusPill label={`${parsedResume.length} resume sections`} />
+            <StatusPill label={`${isCustomResume ? parsedResume.length : profile?.count ?? 0} resume sections`} />
             <StatusPill
               label={
                 uploadedSources.length > 0
                   ? `Custom: ${uploadedSources.map((s) => s.kind).join(" + ")}`
-                  : "Embeddings + semantic search"
+                  : result?.model.startsWith("Keyword")
+                    ? "Keyword matching (fallback)"
+                    : isCustomResume ? "Custom resume" : "Embeddings + semantic search"
               }
               emphasis
             />
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
+              disabled={isLoading}
               className="rounded-md bg-[#176b5d] px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-[#115449]"
             >
               {uploadedSources.length > 0 ? "Change resume" : "Try your resume"}
             </button>
-            {uploadedSources.length > 0 ? (
+            {isCustomResume ? (
               <button
                 type="button"
-                onClick={resetToDemoResume}
+                onClick={resetToDefaultResume}
+                disabled={isLoading}
                 className="rounded-md border border-[#d8dee8] bg-white px-3 py-1.5 text-sm font-medium text-[#475569] hover:bg-[#f1f5f9]"
               >
-                Use demo resume
+                Use default resume
               </button>
             ) : null}
             <a
@@ -139,15 +145,18 @@ export function RecruiterDashboard() {
         <section className="grid gap-5">
           <JobDescriptionPanel
             value={jobDescription}
-            onChange={setJobDescription}
+            onChange={(value) => { setJobDescription(value); setResult(null); }}
             isLoading={isLoading}
             onScore={scoreRole}
           />
           <ResumeParserPanel
             resumeText={resumeText}
-            onChange={setResumeText}
+            isLoading={isLoading}
+            onChange={(value) => { setResumeText(value); setUploadedSources([]); setResult(null); }}
             parsedResume={parsedResume}
-            resumeSkills={resumeSkills}
+            resumeSkills={isCustomResume ? resumeSkills : profile?.skills ?? []}
+            defaultLabel={isCustomResume ? null : !profile ? "Stored resume unavailable. Try again or paste a resume." :
+              profile.stored ? "Using Lavi’s saved resume and profile" : "Using the demo resume"}
           />
         </section>
 
@@ -160,6 +169,7 @@ export function RecruiterDashboard() {
           ) : null}
           <SemanticMatchingPanel result={result} jobSkills={jobSkills} />
           <RecruiterChat
+            key={isCustomResume ? "custom:" + resumeText : "default-profile"}
             result={result}
             jobDescription={jobDescription}
             customResumeText={isCustomResume ? resumeText : null}
@@ -211,6 +221,7 @@ function JobDescriptionPanel({
       </div>
       <textarea
         id="job-description"
+        disabled={isLoading}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="min-h-[330px] w-full resize-y rounded-md border border-[#cfd7e3] bg-[#fbfcfe] p-4 text-sm leading-6 outline-none transition focus:border-[#176b5d] focus:ring-2 focus:ring-[#b8ddd6]"
@@ -222,14 +233,18 @@ function JobDescriptionPanel({
 
 function ResumeParserPanel({
   resumeText,
+  isLoading,
   onChange,
   parsedResume,
   resumeSkills,
+  defaultLabel,
 }: {
   resumeText: string;
+  isLoading: boolean;
   onChange: (value: string) => void;
   parsedResume: Array<{ title: string; text: string }>;
   resumeSkills: string[];
+  defaultLabel: string | null;
 }) {
   return (
     <section className="rounded-lg border border-[#dfe4ec] bg-white p-4 shadow-sm">
@@ -243,25 +258,26 @@ function ResumeParserPanel({
           </label>
         </div>
         <span className="text-xs text-[#64748b]">
-          Parsed into sections for retrieval
+          {defaultLabel ?? "Using your custom resume"}
         </span>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <textarea
           id="resume-profile"
+          disabled={isLoading}
           value={resumeText}
           onChange={(event) => onChange(event.target.value)}
           className="min-h-[260px] w-full resize-y rounded-md border border-[#cfd7e3] bg-[#fbfcfe] p-4 text-sm leading-6 outline-none transition focus:border-[#176b5d] focus:ring-2 focus:ring-[#b8ddd6]"
-          placeholder="Paste a resume or candidate summary..."
+          placeholder="Paste a different resume here to override the default profile."
         />
         <div className="grid content-start gap-3">
-          <div className="rounded-md border border-[#e1e7f0] bg-[#fbfcfe] p-3">
+          {!defaultLabel && <div className="rounded-md border border-[#e1e7f0] bg-[#fbfcfe] p-3">
             <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#64748b]">
               Parsed sections
             </h3>
             <div className="mt-3 grid max-h-[164px] gap-2 overflow-auto pr-1">
-              {parsedResume.map((section) => (
-                <div key={section.title} className="rounded-md bg-white p-2">
+              {parsedResume.map((section, index) => (
+                <div key={index} className="rounded-md bg-white p-2">
                   <p className="text-xs font-semibold text-[#111827]">{section.title}</p>
                   <p className="mt-1 line-clamp-2 text-xs leading-5 text-[#64748b]">
                     {section.text}
@@ -269,7 +285,7 @@ function ResumeParserPanel({
                 </div>
               ))}
             </div>
-          </div>
+          </div>}
           <SignalList
             title="Detected resume skills"
             items={resumeSkills.map(formatSkill)}
@@ -365,9 +381,9 @@ function SemanticMatchingPanel({
           Ranked resume matches
         </h3>
         <div className="mt-3 grid gap-3">
-          {(result?.sections ?? []).map((section) => (
+          {(result?.sections ?? []).map((section, index) => (
             <article
-              key={section.title}
+              key={index}
               className="rounded-md border border-[#e1e7f0] bg-[#fbfcfe] p-3"
             >
               <div className="flex items-center justify-between gap-3">
@@ -388,7 +404,7 @@ function SemanticMatchingPanel({
   );
 }
 
-const CHAT_STORAGE_KEY = "canwehire:chat-history-v1";
+const CHAT_STORAGE_KEY = "canwehire:default-chat-v2";
 
 const defaultGreeting: ChatMessage = {
   role: "assistant",
@@ -423,10 +439,13 @@ function RecruiterChat({
     buildGreeting(candidateName, isCustomResume),
   ]);
   const [isHydrated, setIsHydrated] = useState(false);
-  const previousCandidateRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Restore browser-only storage after hydration; the initial SSR markup must
+  // not depend on localStorage. This one-time update synchronizes external state.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
+    if (isCustomResume) return;
     try {
       const stored = window.localStorage.getItem(CHAT_STORAGE_KEY);
       if (stored) {
@@ -439,7 +458,8 @@ function RecruiterChat({
       // ignore corrupt storage
     }
     setIsHydrated(true);
-  }, []);
+  }, [isCustomResume]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!isHydrated) return;
@@ -456,30 +476,13 @@ function RecruiterChat({
 
   function clearChat() {
     setMessages([buildGreeting(candidateName, isCustomResume)]);
+    if (isCustomResume) return;
     try {
       window.localStorage.removeItem(CHAT_STORAGE_KEY);
     } catch {
       // ignore
     }
   }
-
-  useEffect(() => {
-    if (!isHydrated) return;
-    const prev = previousCandidateRef.current;
-    if (prev === null) {
-      previousCandidateRef.current = candidateName;
-      return;
-    }
-    if (prev !== candidateName) {
-      previousCandidateRef.current = candidateName;
-      setMessages([buildGreeting(candidateName, isCustomResume)]);
-      try {
-        window.localStorage.removeItem(CHAT_STORAGE_KEY);
-      } catch {
-        // ignore
-      }
-    }
-  }, [candidateName, isCustomResume, isHydrated]);
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -672,6 +675,11 @@ function StatusPill({ label, emphasis = false }: { label: string; emphasis?: boo
 function formatSkill(skill: string) {
   const normalized = skill.toLowerCase();
   const displayNames: Record<string, string> = {
+    "spring boot": "Spring Boot",
+    "spring mvc": "Spring MVC",
+    "spring security": "Spring Security",
+    jpa: "JPA",
+    junit: "JUnit",
     ai: "AI",
     api: "API",
     css: "CSS",

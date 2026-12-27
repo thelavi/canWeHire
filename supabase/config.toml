@@ -1,0 +1,6 @@
+project_id = "canwehire"
+
+# CanWeHire uses NextAuth rather than Supabase Auth. The embed function
+# authenticates server-to-server requests with EMBEDDING_FUNCTION_SECRET.
+[functions.embed]
+verify_jwt = false

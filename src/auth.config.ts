@@ -18,7 +18,9 @@ export const authConfig = {
     authorized({ auth, request: { nextUrl } }) {
       const path = nextUrl.pathname;
       const isAdminUi = path.startsWith("/admin");
-      const isAdminApi = path.startsWith("/api/admin");
+      const isAdminApi = path.startsWith("/api/admin/") || path === "/api/admin" ||
+        path === "/api/chunks" || path.startsWith("/api/chunks/") ||
+        path === "/api/index-resume";
       const isProtected = isAdminUi || isAdminApi;
 
       if (!isProtected) return true;
@@ -30,14 +32,14 @@ export const authConfig = {
           url.searchParams.set("next", path);
           return Response.redirect(url);
         }
-        return false;
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
       }
 
       if (auth.user.role !== "admin") {
         if (isAdminUi) {
           return Response.redirect(new URL("/", nextUrl));
         }
-        return false;
+        return Response.json({ error: "Forbidden" }, { status: 403 });
       }
 
       return true;

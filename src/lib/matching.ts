@@ -46,6 +46,15 @@ const skillLexicon = [
   "nextjs",
   "node",
   "nestjs",
+  "spring boot",
+  "spring mvc",
+  "spring security",
+  "hibernate",
+  "jpa",
+  "microservices",
+  "maven",
+  "gradle",
+  "junit",
   "express",
   // Styling
   "tailwind",
@@ -320,7 +329,7 @@ export function extractCandidateName(text: string): string | null {
 }
 
 export function extractSkills(text: string) {
-  const lowerText = text.toLowerCase();
+  const lowerText = text.toLowerCase().replace(/\bspring[-\s]*boot\b/g, "spring boot");
 
   return skillLexicon
     .filter((skill) => {
@@ -375,6 +384,54 @@ export function buildResult(
     matchedSkills: matchedSkills.map(titleCase),
     missingSignals,
     sections: scoredSections.slice(0, 4),
+  };
+}
+
+/** An explicit, deterministic fallback, not a substitute semantic model. */
+export function buildKeywordResult(
+  jobDescription: string,
+  resumeSections: MatchSection[],
+): MatchResult {
+  const jobSkills = extractSkills(jobDescription);
+  const resumeText = resumeSections.map((section) => section.text).join("\n");
+  const resumeSkills = extractSkills(resumeText);
+  const matchedSkills = jobSkills.filter((skill) => resumeSkills.includes(skill));
+  const missingSignals = jobSkills
+    .filter((skill) => !resumeSkills.includes(skill))
+    .slice(0, 6)
+    .map(titleCase);
+
+  const terms = new Set(tokenize(jobDescription).filter((term) => term.length > 2));
+  function keywordCoverage(text: string) {
+    const words = new Set(tokenize(text));
+    return terms.size
+      ? Array.from(terms).filter((term) => words.has(term)).length / terms.size
+      : 0;
+  }
+  function coverage(text: string, skills: string[]) {
+    const keywordScore = keywordCoverage(text);
+    return jobSkills.length
+      ? 0.7 * (jobSkills.filter((skill) => skills.includes(skill)).length / jobSkills.length) +
+          0.3 * keywordScore
+      : keywordScore;
+  }
+  const score = Math.min(99, Math.round(coverage(resumeText, resumeSkills) * 100));
+  const sections = resumeSections
+    .map((section) => ({
+      ...section,
+      score: Math.min(99, Math.round(coverage(section.text, extractSkills(section.text)) * 100)),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+
+  return {
+    score,
+    confidence: "Low",
+    model: "Keyword matching (fallback — not semantic)",
+    summary: "Semantic inference is temporarily unavailable. This estimate uses exact skill and word overlap; validate the evidence manually.",
+    matchedSkills: matchedSkills.map(titleCase),
+    missingSignals,
+    sections,
   };
 }
 
@@ -444,6 +501,11 @@ function hashToken(token: string) {
 
 function titleCase(text: string) {
   const displayNames: Record<string, string> = {
+    "spring boot": "Spring Boot",
+    "spring mvc": "Spring MVC",
+    "spring security": "Spring Security",
+    jpa: "JPA",
+    junit: "JUnit",
     ai: "AI",
     api: "API",
     aria: "ARIA",

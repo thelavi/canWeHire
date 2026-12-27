@@ -211,6 +211,8 @@ export function GmailConnectCard({
         {connected ? (
           <ActionButtons busy={busy} onSync={handleSync} onDisconnect={handleDisconnect} />
         ) : (
+          // OAuth requires a full document navigation, not a prefetched/client-side route.
+          // eslint-disable-next-line @next/next/no-html-link-for-pages
           <a
             href="/api/auth/google/connect"
             className="rounded-md bg-[#111] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#1f2937]"

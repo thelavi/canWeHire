@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import { NextResponse } from "next/server";
 import { getEmbeddingModelName } from "@/lib/local-embeddings";
 import { indexResumeChunks, isSupabaseVectorStoreConfigured } from "@/lib/supabase-vector-store";
@@ -6,6 +7,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   try {
     if (!isSupabaseVectorStoreConfigured()) {
       return NextResponse.json(
