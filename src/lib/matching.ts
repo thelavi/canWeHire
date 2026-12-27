@@ -378,6 +378,54 @@ export function buildResult(
   };
 }
 
+/** An explicit, deterministic fallback, not a substitute semantic model. */
+export function buildKeywordResult(
+  jobDescription: string,
+  resumeSections: MatchSection[],
+): MatchResult {
+  const jobSkills = extractSkills(jobDescription);
+  const resumeText = resumeSections.map((section) => section.text).join("\n");
+  const resumeSkills = extractSkills(resumeText);
+  const matchedSkills = jobSkills.filter((skill) => resumeSkills.includes(skill));
+  const missingSignals = jobSkills
+    .filter((skill) => !resumeSkills.includes(skill))
+    .slice(0, 6)
+    .map(titleCase);
+
+  const terms = new Set(tokenize(jobDescription).filter((term) => term.length > 2));
+  function keywordCoverage(text: string) {
+    const words = new Set(tokenize(text));
+    return terms.size
+      ? Array.from(terms).filter((term) => words.has(term)).length / terms.size
+      : 0;
+  }
+  function coverage(text: string, skills: string[]) {
+    const keywordScore = keywordCoverage(text);
+    return jobSkills.length
+      ? 0.7 * (jobSkills.filter((skill) => skills.includes(skill)).length / jobSkills.length) +
+          0.3 * keywordScore
+      : keywordScore;
+  }
+  const score = Math.min(99, Math.round(coverage(resumeText, resumeSkills) * 100));
+  const sections = resumeSections
+    .map((section) => ({
+      ...section,
+      score: Math.min(99, Math.round(coverage(section.text, extractSkills(section.text)) * 100)),
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+
+  return {
+    score,
+    confidence: "Low",
+    model: "Keyword matching (fallback — not semantic)",
+    summary: "Semantic inference is temporarily unavailable. This estimate uses exact skill and word overlap; validate the evidence manually.",
+    matchedSkills: matchedSkills.map(titleCase),
+    missingSignals,
+    sections,
+  };
+}
+
 function buildSummary(score: number, matchedSkills: string[], missingSignals: string[]) {
   if (score >= 78) {
     return `Strong fit. The resume has direct overlap with ${formatList(matchedSkills)} and should be prioritized for recruiter review.`;

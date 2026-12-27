@@ -21,10 +21,9 @@ type Suggested = {
 };
 
 const SUGGESTED_KEYS: Suggested[] = [
-  { key: "grok_api_key", description: "xAI Grok or Groq LLM API key" },
+  { key: "grok_api_key", description: "Groq API key for recruiter chat and email classification" },
   { key: "google_oauth_client_id", description: "Google OAuth client ID", isSecret: false },
   { key: "google_oauth_client_secret", description: "Google OAuth client secret" },
-  { key: "huggingface_api_key", description: "HF Inference API token (embeddings on Vercel)" },
   { key: "gmail_sync_query", description: "Gmail search query for sync", isSecret: false },
 ];
 

@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import { NextResponse } from "next/server";
 import {
   deleteResumeChunk,
@@ -12,6 +13,9 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ id: string }> };
 
 export async function PUT(request: Request, context: RouteContext) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   if (!isSupabaseVectorStoreConfigured()) {
     return NextResponse.json(
       { error: "Supabase env vars missing." },
@@ -41,6 +45,9 @@ export async function PUT(request: Request, context: RouteContext) {
 }
 
 export async function DELETE(_request: Request, context: RouteContext) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   if (!isSupabaseVectorStoreConfigured()) {
     return NextResponse.json(
       { error: "Supabase env vars missing." },

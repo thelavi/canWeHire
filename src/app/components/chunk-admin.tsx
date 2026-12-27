@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type ChunkRow = {
@@ -166,10 +167,10 @@ export function ChunkAdmin() {
     return result as { indexed: number; idPrefix: string; chunks: Array<{ id: string; title: string }> };
   }
 
-  async function reseedFromFile() {
+  async function reindexResume() {
     if (
       !window.confirm(
-        "Re-index from resume-chunks.ts file? This upserts all hardcoded chunks; manual edits to those ids will be overwritten.",
+        "Regenerate embeddings for the current resume chunks? Existing content will be preserved. If the index is empty, the demo resume will be seeded.",
       )
     ) {
       return;
@@ -196,18 +197,18 @@ export function ChunkAdmin() {
             <h1 className="text-2xl font-semibold text-[#111827]">Chunk editor</h1>
           </div>
           <div className="flex items-center gap-2">
-            <a
+            <Link
               href="/"
               className="rounded-md border border-[#d8dee8] bg-white px-3 py-2 text-sm font-medium text-[#475569] transition hover:bg-[#f1f5f9]"
             >
               Back to match
-            </a>
+            </Link>
             <button
               type="button"
-              onClick={reseedFromFile}
+              onClick={reindexResume}
               className="rounded-md border border-[#d8dee8] bg-white px-3 py-2 text-sm font-medium text-[#475569] transition hover:bg-[#f1f5f9]"
             >
-              Re-seed from file
+              Reindex resume
             </button>
           </div>
         </div>
@@ -240,7 +241,7 @@ export function ChunkAdmin() {
             </div>
           ) : filteredChunks.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[#cfd7e3] p-6 text-sm text-[#64748b]">
-              No chunks. Use the form to add the first one, or re-seed from file.
+              No chunks. Use the form to add the first one, or reindex the demo resume.
             </div>
           ) : (
             <div className="grid gap-3">
@@ -394,7 +395,7 @@ export function ChunkAdmin() {
             <p className="mt-3 text-[11px] leading-4 text-[#94a3b8]">
               Saves compute a new 384-dim embedding via Xenova/all-MiniLM-L6-v2 and upsert to Supabase
               pgvector. Edits to ids that also exist in <code>resume-chunks.ts</code> get overwritten on
-              re-seed.
+              reindex.
             </p>
           </form>
         </aside>

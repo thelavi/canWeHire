@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { resumeChunks } from "@/data/resume-chunks";
-import { createLocalEmbedding } from "@/lib/local-embeddings";
+import { createLocalEmbeddings, getEmbeddingModelName } from "@/lib/local-embeddings";
 import type { MatchSection } from "@/lib/matching";
 
 type ResumeChunkMatch = {
@@ -56,21 +56,23 @@ export async function indexResumeChunks() {
     throw new Error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before indexing.");
   }
 
-  const rows = await Promise.all(
-    resumeChunks.map(async (chunk) => {
-      const embedding = await createLocalEmbedding(chunk.contentWithTags ?? formatChunkForEmbedding(chunk));
+  // Re-embed the existing knowledge base rather than overwriting admin edits.
+  // Seed the checked-in demo resume only when the table is empty.
+  const existing = await listResumeChunks();
+  const chunks: ChunkInput[] = existing.length ? existing : resumeChunks;
+  const embeddings = await createLocalEmbeddings(chunks.map(formatChunkForEmbedding));
+  const rows = chunks.map((chunk, index) => ({
+    id: chunk.id,
+    title: chunk.title,
+    content: chunk.content,
+    source: chunk.source,
+    tags: chunk.tags,
+    embedding: toPgVector(embeddings[index]),
+    embedding_model: getEmbeddingModelName(),
+  }));
 
-      return {
-        id: chunk.id,
-        title: chunk.title,
-        content: chunk.content,
-        source: chunk.source,
-        tags: chunk.tags,
-        embedding: toPgVector(embedding),
-      };
-    }),
-  );
-
+  // All vectors are generated before the upsert, so a failed inference leaves
+  // the existing index intact.
   const { error } = await supabase.from("resume_chunks").upsert(rows, {
     onConflict: "id",
   });
@@ -89,7 +91,8 @@ export async function searchResumeChunks(queryEmbedding: number[], matchCount = 
     return null;
   }
 
-  const { data, error } = await supabase.rpc("match_resume_chunks", {
+  const { data, error } = await supabase.rpc("match_resume_chunks_v2", {
+    query_model: getEmbeddingModelName(),
     query_embedding: toPgVector(queryEmbedding),
     match_count: matchCount,
   });
@@ -105,7 +108,7 @@ export function matchesToSections(matches: ResumeChunkMatch[]): Array<MatchSecti
   return matches.map((match) => ({
     title: match.title,
     text: `${match.content}\nSemantic tags - ${match.tags.join(", ")}`,
-    score: Math.round(match.similarity * 100),
+    score: Math.max(0, Math.min(100, Math.round(match.similarity * 100))),
   }));
 }
 
@@ -121,44 +124,53 @@ export async function listResumeChunks(): Promise<ResumeChunkRow[]> {
   const supabase = getSupabaseClient();
   if (!supabase) throw new Error("Supabase not configured.");
 
-  const { data, error } = await supabase
-    .from("resume_chunks")
-    .select("id, title, content, source, tags, updated_at")
-    .order("updated_at", { ascending: false });
+  const rows: ResumeChunkRow[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase
+      .from("resume_chunks")
+      .select("id, title, content, source, tags, updated_at")
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as ResumeChunkRow[]));
+    if (!data || data.length < pageSize) break;
+  }
+  return rows.sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
 
+}
+
+// Generate all embeddings before committing rows; existing rows remain intact
+// when a model invocation fails partway through a PDF upload.
+export async function upsertResumeChunks(chunks: ChunkInput[]): Promise<ResumeChunkRow[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error("Supabase not configured.");
+  if (!chunks.length || chunks.some((chunk) => !chunk.id || !chunk.title || !chunk.content)) {
+    throw new Error("id, title, and content are required.");
+  }
+
+  const embeddings = await createLocalEmbeddings(chunks.map(formatChunkForEmbedding));
+  const rows = chunks.map((chunk, index) => ({
+    id: chunk.id,
+    title: chunk.title,
+    content: chunk.content,
+    source: chunk.source || "manual",
+    tags: chunk.tags ?? [],
+    embedding: toPgVector(embeddings[index]),
+    embedding_model: getEmbeddingModelName(),
+    updated_at: new Date().toISOString(),
+  }));
+  const { data, error } = await supabase.from("resume_chunks")
+    .upsert(rows, { onConflict: "id" })
+    .select("id, title, content, source, tags, updated_at");
   if (error) throw error;
   return (data ?? []) as ResumeChunkRow[];
 }
 
 export async function upsertResumeChunk(chunk: ChunkInput): Promise<ResumeChunkRow> {
-  const supabase = getSupabaseClient();
-  if (!supabase) throw new Error("Supabase not configured.");
-
-  if (!chunk.id || !chunk.title || !chunk.content) {
-    throw new Error("id, title, and content are required.");
-  }
-
-  const embedding = await createLocalEmbedding(formatChunkForEmbedding(chunk));
-
-  const { data, error } = await supabase
-    .from("resume_chunks")
-    .upsert(
-      {
-        id: chunk.id,
-        title: chunk.title,
-        content: chunk.content,
-        source: chunk.source || "manual",
-        tags: chunk.tags ?? [],
-        embedding: toPgVector(embedding),
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" },
-    )
-    .select("id, title, content, source, tags, updated_at")
-    .single();
-
-  if (error) throw error;
-  return data as ResumeChunkRow;
+  const [row] = await upsertResumeChunks([chunk]);
+  if (!row) throw new Error("Resume chunk was not saved.");
+  return row;
 }
 
 export async function deleteResumeChunk(id: string): Promise<void> {

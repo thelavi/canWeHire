@@ -49,7 +49,7 @@ export function RecruiterDashboard() {
   const parsedResume = useMemo(() => parseResumeSections(resumeText), [resumeText]);
   const resumeSkills = useMemo(() => extractSkills(resumeText), [resumeText]);
   const jobSkills = useMemo(() => extractSkills(jobDescription), [jobDescription]);
-  const isCustomResume = uploadedSources.length > 0;
+  const isCustomResume = resumeText !== starterResume;
   const candidateName = useMemo(
     () => (isCustomResume ? extractCandidateName(resumeText) ?? "the candidate" : "Lavi"),
     [isCustomResume, resumeText],
@@ -61,13 +61,14 @@ export function RecruiterDashboard() {
 
   async function scoreRole() {
     setError("");
+    setResult(null);
     setIsLoading(true);
 
     try {
       const response = await fetch("/api/match", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobDescription, resumeText }),
+        body: JSON.stringify({ jobDescription, ...(isCustomResume ? { resumeText } : {}) }),
       });
 
       const payload = await response.json();
@@ -103,21 +104,25 @@ export function RecruiterDashboard() {
               label={
                 uploadedSources.length > 0
                   ? `Custom: ${uploadedSources.map((s) => s.kind).join(" + ")}`
-                  : "Embeddings + semantic search"
+                  : result?.model.startsWith("Keyword")
+                    ? "Keyword matching (fallback)"
+                    : isCustomResume ? "Custom resume" : "Embeddings + semantic search"
               }
               emphasis
             />
             <button
               type="button"
               onClick={() => setUploadOpen(true)}
+              disabled={isLoading}
               className="rounded-md bg-[#176b5d] px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-[#115449]"
             >
               {uploadedSources.length > 0 ? "Change resume" : "Try your resume"}
             </button>
-            {uploadedSources.length > 0 ? (
+            {isCustomResume ? (
               <button
                 type="button"
                 onClick={resetToDemoResume}
+                disabled={isLoading}
                 className="rounded-md border border-[#d8dee8] bg-white px-3 py-1.5 text-sm font-medium text-[#475569] hover:bg-[#f1f5f9]"
               >
                 Use demo resume
@@ -139,13 +144,14 @@ export function RecruiterDashboard() {
         <section className="grid gap-5">
           <JobDescriptionPanel
             value={jobDescription}
-            onChange={setJobDescription}
+            onChange={(value) => { setJobDescription(value); setResult(null); }}
             isLoading={isLoading}
             onScore={scoreRole}
           />
           <ResumeParserPanel
             resumeText={resumeText}
-            onChange={setResumeText}
+            isLoading={isLoading}
+            onChange={(value) => { setResumeText(value); setResult(null); }}
             parsedResume={parsedResume}
             resumeSkills={resumeSkills}
           />
@@ -211,6 +217,7 @@ function JobDescriptionPanel({
       </div>
       <textarea
         id="job-description"
+        disabled={isLoading}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="min-h-[330px] w-full resize-y rounded-md border border-[#cfd7e3] bg-[#fbfcfe] p-4 text-sm leading-6 outline-none transition focus:border-[#176b5d] focus:ring-2 focus:ring-[#b8ddd6]"
@@ -222,11 +229,13 @@ function JobDescriptionPanel({
 
 function ResumeParserPanel({
   resumeText,
+  isLoading,
   onChange,
   parsedResume,
   resumeSkills,
 }: {
   resumeText: string;
+  isLoading: boolean;
   onChange: (value: string) => void;
   parsedResume: Array<{ title: string; text: string }>;
   resumeSkills: string[];
@@ -249,6 +258,7 @@ function ResumeParserPanel({
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <textarea
           id="resume-profile"
+          disabled={isLoading}
           value={resumeText}
           onChange={(event) => onChange(event.target.value)}
           className="min-h-[260px] w-full resize-y rounded-md border border-[#cfd7e3] bg-[#fbfcfe] p-4 text-sm leading-6 outline-none transition focus:border-[#176b5d] focus:ring-2 focus:ring-[#b8ddd6]"
@@ -426,6 +436,9 @@ function RecruiterChat({
   const previousCandidateRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Restore browser-only storage after hydration; the initial SSR markup must
+  // not depend on localStorage. This one-time update synchronizes external state.
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(CHAT_STORAGE_KEY);
@@ -440,6 +453,7 @@ function RecruiterChat({
     }
     setIsHydrated(true);
   }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   useEffect(() => {
     if (!isHydrated) return;

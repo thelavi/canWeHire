@@ -1,3 +1,4 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import { NextResponse } from "next/server";
 import {
   isSupabaseVectorStoreConfigured,
@@ -10,6 +11,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   if (!isSupabaseVectorStoreConfigured()) {
     return NextResponse.json(
       { error: "Supabase env vars missing." },
@@ -27,6 +31,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   if (!isSupabaseVectorStoreConfigured()) {
     return NextResponse.json(
       { error: "Supabase env vars missing." },

@@ -1,8 +1,9 @@
+import { requireAdmin } from "@/lib/admin-auth";
 import { NextResponse } from "next/server";
 import { extractText, getDocumentProxy } from "unpdf";
 import {
   isSupabaseVectorStoreConfigured,
-  upsertResumeChunk,
+  upsertResumeChunks,
 } from "@/lib/supabase-vector-store";
 
 export const runtime = "nodejs";
@@ -15,6 +16,9 @@ const MIN_CHUNK_CHARS = 80;
 type UploadKind = "resume" | "linkedin" | "other";
 
 export async function POST(request: Request) {
+  const denied = await requireAdmin();
+  if (denied) return denied;
+
   if (!isSupabaseVectorStoreConfigured()) {
     return NextResponse.json(
       { error: "Supabase env vars missing." },
@@ -106,42 +110,23 @@ export async function POST(request: Request) {
     );
   }
 
-  if (replaceExisting) {
-    try {
-      await deleteByPrefix(idPrefix);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Failed to clear existing chunks.";
-      return NextResponse.json({ error: message }, { status: 500 });
-    }
-  }
-
   const baseTags = defaultTagsForKind(kind);
-  const indexed: Array<{ id: string; title: string }> = [];
-
-  for (let index = 0; index < segments.length; index += 1) {
-    const content = segments[index];
-    const id = `${idPrefix}-${String(index + 1).padStart(2, "0")}`;
-    const title = deriveTitle(content, kind, index + 1);
-
-    try {
-      const saved = await upsertResumeChunk({
-        id,
-        title,
-        content,
-        source: sourceLabel,
-        tags: dedupe([...baseTags, ...extraTags]),
-      });
-      indexed.push({ id: saved.id, title: saved.title });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Embedding upsert failed.";
-      return NextResponse.json(
-        {
-          error: `Failed at chunk ${index + 1} (${id}): ${message}`,
-          partial: indexed,
-        },
-        { status: 500 },
-      );
-    }
+  const chunks = segments.map((content, index) => ({
+    id: `${idPrefix}-${String(index + 1).padStart(2, "0")}`,
+    title: deriveTitle(content, kind, index + 1),
+    content,
+    source: sourceLabel,
+    tags: dedupe([...baseTags, ...extraTags]),
+  }));
+  let indexed: Array<{ id: string; title: string }>;
+  try {
+    const saved = await upsertResumeChunks(chunks);
+    indexed = saved.map(({ id, title }) => ({ id, title }));
+    // Never delete the prior resume before successful inference and upsert.
+    if (replaceExisting) await deleteByPrefix(idPrefix, new Set(chunks.map(({ id }) => id)));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Embedding upsert failed.";
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 
   return NextResponse.json({
@@ -152,10 +137,10 @@ export async function POST(request: Request) {
   });
 }
 
-async function deleteByPrefix(idPrefix: string) {
+async function deleteByPrefix(idPrefix: string, preserveIds: Set<string>) {
   const { listResumeChunks, deleteResumeChunk } = await import("@/lib/supabase-vector-store");
   const rows = await listResumeChunks();
-  const targets = rows.filter((row) => row.id.startsWith(`${idPrefix}-`));
+  const targets = rows.filter((row) => row.id.startsWith(`${idPrefix}-`) && !preserveIds.has(row.id));
   for (const row of targets) {
     await deleteResumeChunk(row.id);
   }
