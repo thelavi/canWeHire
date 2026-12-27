@@ -4,6 +4,12 @@ Recruiter dashboard for comparing a job description with a resume, using
 semantic embeddings, skill overlap, ranked evidence, and optional recruiter
 chat. The score is a heuristic for human review, not a hiring decision.
 
+The recruiter workspace supports separate Frontend and Full Stack resume
+uploads. Each upload adds only new resume evidence, and matching automatically
+searches the indexed resume knowledge base for the most relevant sections.
+The interface uses a warm beige-and-brown editorial theme with subtle motion,
+accessible reduced-motion support, and recruiter-friendly evidence cards.
+
 ## Local development
 
 ```bash
@@ -14,6 +20,9 @@ npm run build
 ```
 
 Open http://localhost:3000.
+
+The production build is verified with `npm run build`. Use `npm run lint` for
+static checks and `npm test` for the automated test suite.
 
 Matching works in clearly labelled keyword-only mode without any cloud
 credentials. To enable genuine semantic matching, configure your own Supabase
@@ -122,7 +131,27 @@ separate development Supabase project to avoid operating on production data.
   does not delete the existing resume knowledge base.
 - Groq recruiter chat and Gmail/email classification are separate features;
   continue using the existing Groq API key, subject to its account limits.
+  The current chat/classification model is `openai/gpt-oss-120b` on Groq.
   No key is required for keyword-only matching. Chat sends its context to
   the configured LLM provider; don't submit private resumes without permission.
+
+## Application tracker
+
+The tracker supports manual application, referral, and status management. Gmail
+sync code remains available for future work, but Gmail connection controls are
+not shown in the current tracker UI. This keeps the recruiter-facing product
+focused on reliable manual tracking rather than exposing an incomplete OAuth
+integration. The separate demo tracker is not linked from the homepage.
+
+## Product behaviour
+
+- Match scores explain the semantic evidence, matched skills, and missing skill
+  signals instead of presenting the score as a hiring decision.
+- Ranked evidence cards identify the saved resume and display the supporting
+  resume text used for the match.
+- AI chat answers are constrained to short recruiter-friendly responses and
+  renders bullets and emphasis cleanly in the interface.
+- API keys, service-role credentials, and embedding secrets must remain
+  server-side and should never be committed or exposed in screenshots.
 
 See [Supabase built-in embedding documentation](https://supabase.com/docs/guides/ai/quickstarts/generate-text-embeddings).
